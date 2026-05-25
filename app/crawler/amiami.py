@@ -9,6 +9,8 @@ import asyncio
 import re
 from datetime import datetime, timezone
 from urllib.parse import quote_plus
+
+from app.core.config import settings
 from typing import List
 
 from app.crawler.base import BaseCrawler, RawItem
@@ -87,9 +89,14 @@ class AmiamiCrawler(BaseCrawler):
 
         async with async_playwright() as p:
             # AmiAmi + Cloudflare 检测 headless → 开发阶段用有头模式
+            # 代理：从 settings.CRAWLER_PROXY 读取，走日本 IP
+            launch_args = ["--disable-blink-features=AutomationControlled"]
+            if settings.CRAWLER_PROXY:
+                launch_args.append(f"--proxy-server={settings.CRAWLER_PROXY}")
+
             browser = await p.chromium.launch(
                 headless=self.headless_mode,
-                args=["--disable-blink-features=AutomationControlled"],
+                args=launch_args,
             )
             ctx = await browser.new_context(
                 viewport={"width": 1280, "height": 900},

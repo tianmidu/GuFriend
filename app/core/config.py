@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     CRAWL_INTERVAL_WEIBO: int = 15  # 微博采集间隔（分钟）
     CRAWL_INTERVAL_TAOBAO: int = 30  # 淘宝采集间隔（分钟）
     CRAWL_INTERVAL_BILIBILI: int = 60  # B站采集间隔（分钟）
+    CRAWLER_PROXY: str = ""  # AmiAmi 爬虫代理，格式 http://127.0.0.1:7890
 
 
 # 全局配置单例 — 其他模块从此处导入
