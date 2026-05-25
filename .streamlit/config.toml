@@ -1,0 +1,16 @@
+[browser]
+# 浏览器标签页标题
+gatherUsageStats = false
+
+[client]
+# 隐藏右上角的 Streamlit 默认菜单（全是英文的汉堡菜单）
+toolbarMode = "minimal"
+
+[server]
+# 自动打开浏览器
+headless = true
+
+[theme]
+# 主题配色（可选，保持默认）
+base = "light"
+primaryColor = "#FF6B6B"
