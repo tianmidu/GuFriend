@@ -15,6 +15,7 @@ from app.models.base import TimestampMixin, UUIDMixin
 
 class IntelSource(str, enum.Enum):
     """情报来源平台"""
+    AMIAMI = "amiami"
     WEIBO = "weibo"
     TAOBAO = "taobao"
     BILIBILI = "bilibili"

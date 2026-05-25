@@ -4,22 +4,16 @@
 不再直接操作数据库，所有数据读写通过 api_client 调用后端 API。
 """
 
-import asyncio
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import streamlit as st
-from sqlalchemy import select
 
 from app.admin.api_client import api
-from app.core.database import async_session_factory
-from app.core.security import hash_password, verify_password
-from app.models.admin import Admin
-from app.models.subscription import Subscription, SubscriptionType
-from app.models.user import User
+
+SUBSCRIPTION_TYPES = ["ip", "character", "shop", "keyword"]
 
 
 def show():
@@ -55,14 +49,13 @@ def show():
                         if result:
                             st.session_state.user_id = result["user_id"]
                             st.session_state.username = result["username"]
-                            # 检查管理员
-                            st.session_state.is_admin = asyncio.run(_check_admin_local(result["user_id"]))
-                            if st.session_state.is_admin:
-                                st.session_state.admin_perms = asyncio.run(_get_admin_perms_local(result["user_id"]))
+                            perms = api.get_my_permissions()
+                            st.session_state.is_admin = perms.get("is_admin", False)
+                            st.session_state.admin_perms = perms.get("permissions", {})
                             st.success(f"欢迎回来，{result['username']}！")
                             st.rerun()
                         else:
-                            st.error("用户名或密码错误")
+                            st.error(st.session_state.get("api_error") or "用户名或密码错误")
                     else:
                         st.warning("请填写用户名和密码")
 
@@ -80,7 +73,7 @@ def show():
                             st.session_state.username = result["username"]
                             st.success("注册成功！切换到登录页面登录")
                         else:
-                            st.error("注册失败，用户名或邮箱可能已存在")
+                            st.error(st.session_state.get("api_error") or "注册失败，用户名或邮箱可能已存在")
                     else:
                         st.warning("请填写所有字段")
         return
@@ -101,10 +94,10 @@ def show():
         new_pwd = st.text_input("新密码", type="password", key="sidebar_new_pwd")
         if st.button("确认修改", key="sidebar_chpwd"):
             if old_pwd and new_pwd:
-                if api.update_me({"password": new_pwd}):
+                if api.update_me({"old_password": old_pwd, "password": new_pwd}):
                     st.success("密码修改成功")
                 else:
-                    st.error("修改失败")
+                    st.error(st.session_state.get("api_error") or "修改失败")
             else:
                 st.warning("请填写新旧密码")
 
@@ -175,7 +168,7 @@ def show():
         col_type, col_val, col_st, col_ed, col_btn = st.columns([0.8, 1.2, 0.7, 0.7, 0.6])
         with col_type:
             sub_type = st.selectbox("类型",
-                options=[t.value for t in SubscriptionType],
+                options=SUBSCRIPTION_TYPES,
                 format_func=lambda x: {"ip":"IP订阅","character":"角色订阅","shop":"店铺订阅","keyword":"关键词订阅"}.get(x, x),
                 key=f"new_sub_type_{st.session_state.sub_form_key}")
         with col_val:
@@ -192,7 +185,7 @@ def show():
             st.caption("")
             if st.button("添加", key=f"add_sub_{st.session_state.sub_form_key}", type="primary"):
                 if sub_value.strip():
-                    ok = api.add_subscription(sub_type, sub_value.strip())
+                    ok = api.add_subscription(sub_type, sub_value.strip(), time_start, time_end)
                     if ok:
                         st.success(f"已添加：{sub_type}:{sub_value}")
                         st.session_state.sub_form_key += 1
@@ -281,33 +274,3 @@ def _show_notification_card(n):
     st.markdown(f"{icon} **{n.get('title', '')}**")
     if n.get("body"): st.caption(n["body"])
     st.divider()
-
-
-# ================= 本地管理员检查（唯一残留的本地查询） =================
-
-async def _check_admin_local(user_id: str) -> bool:
-    import uuid
-    async with async_session_factory() as db:
-        result = await db.execute(select(Admin))
-        uid = uuid.UUID(user_id)
-        for a in result.scalars().all():
-            try:
-                if uuid.UUID(str(a.user_id)) == uid:
-                    return True
-            except Exception:
-                continue
-        return False
-
-
-async def _get_admin_perms_local(user_id: str) -> dict:
-    import uuid
-    async with async_session_factory() as db:
-        result = await db.execute(select(Admin))
-        uid = uuid.UUID(user_id)
-        for a in result.scalars().all():
-            try:
-                if uuid.UUID(str(a.user_id)) == uid:
-                    return a.all_permissions
-            except Exception:
-                continue
-        return {}

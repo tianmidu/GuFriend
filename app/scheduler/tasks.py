@@ -10,8 +10,9 @@ import asyncio
 
 from app.crawler.manager import crawler_manager
 from app.core.database import async_session_factory
-from app.services.intelligence_service import parse_and_save_batch
+from app.services import crawler_service
 from app.utils.logger import logger
+from app.workflows import crawler_workflow, notification_workflow
 
 # 全局运行状态
 _running = False
@@ -24,59 +25,32 @@ async def _crawl_loop():
         try:
             async with async_session_factory() as db:
                 for name in crawler_manager.list_platforms():
-                    should_run = await _check_interval(db, name)
+                    should_run = await crawler_service.should_run(db, name)
                     if should_run:
                         logger.info(f"[定时] 触发爬虫: {name}")
                         try:
-                            raw = await crawler_manager.run_one(name, db)
-                            if raw:
-                                saved = await parse_and_save_batch(db, raw)
-                                await db.commit()
-                                # 自动发布
-                                from app.services.intelligence_service import update_intelligence_status
-                                from app.models.intelligence import IntelStatus
-                                for item in saved:
-                                    try:
-                                        await update_intelligence_status(
-                                            db, str(item.id), IntelStatus.PUBLISHED
-                                        )
-                                    except Exception:
-                                        pass
-                                await db.commit()
-                                logger.info(f"[定时] {name} 新增 {len(saved)} 条情报")
+                            result = await crawler_workflow.run_crawler_to_drafts(db, name)
+                            if result["saved_count"]:
+                                logger.info(
+                                    f"[定时] {name} 新增 {result['saved_count']} 条草稿情报，等待管理员审核"
+                                )
+                            await db.commit()
                         except Exception as e:
+                            await db.rollback()
                             logger.error(f"[定时] {name} 失败: {e}")
+
+                try:
+                    sent = await notification_workflow.push_pending_notifications(db)
+                    if sent:
+                        logger.info(f"[定时] 发送 {sent} 条待推送通知")
+                    await db.commit()
+                except Exception as e:
+                    await db.rollback()
+                    logger.error(f"[定时] 推送待发送通知失败: {e}")
         except Exception as e:
             logger.error(f"[定时] 轮询异常: {e}")
 
         await asyncio.sleep(30)  # 每 30 秒检查一次
-
-
-async def _check_interval(db, name: str) -> bool:
-    """检查爬虫是否到了运行时间"""
-    from sqlalchemy import select
-    from datetime import datetime, timezone
-    from app.models.crawler_config import CrawlerConfig
-    from app.models.crawl_log import CrawlLog
-
-    result = await db.execute(
-        select(CrawlerConfig).where(CrawlerConfig.crawler_name == name)
-    )
-    cfg = result.scalar_one_or_none()
-    if not cfg or not cfg.is_enabled:
-        return False
-
-    # 查上次运行时间
-    result = await db.execute(
-        select(CrawlLog).where(CrawlLog.source == name).order_by(CrawlLog.started_at.desc()).limit(1)
-    )
-    last_log = result.scalar_one_or_none()
-    if last_log and last_log.started_at:
-        elapsed = (datetime.now(timezone.utc) - last_log.started_at).total_seconds()
-        return elapsed >= cfg.interval_minutes * 60
-
-    # 从未运行过 → 立即运行
-    return True
 
 
 async def start_scheduler():
@@ -91,6 +65,13 @@ async def start_scheduler():
 
 async def stop_scheduler():
     """停止后台定时任务"""
-    global _running
+    global _running, _task
     _running = False
+    if _task and not _task.done():
+        _task.cancel()
+        try:
+            await _task
+        except asyncio.CancelledError:
+            pass
+    _task = None
     logger.info("[定时器] 已停止")

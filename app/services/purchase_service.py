@@ -2,15 +2,15 @@
 帮抢服务 — 帮抢登记和订单管理
 """
 
-import uuid
 from typing import List
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundException
+from app.core.exceptions import BadRequestException, NotFoundException
 from app.models.purchase_request import PurchaseRequest, PurchaseStatus
 from app.models.user import User
+from app.utils.ids import parse_uuid
 
 
 async def create_request(
@@ -31,7 +31,7 @@ async def create_request(
         quantity=quantity,
         contact_info=contact_info,
         notes=notes,
-        intelligence_id=uuid.UUID(intelligence_id) if intelligence_id else None,
+        intelligence_id=parse_uuid(intelligence_id, "情报ID") if intelligence_id else None,
         status=PurchaseStatus.PENDING,
     )
     db.add(req)
@@ -66,7 +66,7 @@ async def list_all_requests(
 
 async def get_request(db: AsyncSession, req_id: str) -> PurchaseRequest:
     """查询单条帮抢请求"""
-    uid = uuid.UUID(req_id)
+    uid = parse_uuid(req_id, "帮抢请求ID")
     result = await db.execute(
         select(PurchaseRequest).where(PurchaseRequest.id == uid)
     )
@@ -83,6 +83,10 @@ async def update_request_status(
     admin_notes: str | None = None,
 ) -> PurchaseRequest:
     """管理员修改帮抢状态"""
+    valid_statuses = {item.value for item in PurchaseStatus}
+    if status not in valid_statuses:
+        raise BadRequestException(f"无效的帮抢状态: {status}")
+
     req = await get_request(db, req_id)
     req.status = status
     if admin_notes:

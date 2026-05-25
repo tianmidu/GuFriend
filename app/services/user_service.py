@@ -2,55 +2,58 @@
 用户服务 — 注册、登录、信息管理
 """
 
-import uuid
 from typing import Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ConflictException, NotFoundException, UnauthorizedException
+from app.core.exceptions import BadRequestException, ConflictException, NotFoundException, UnauthorizedException
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.admin import Admin, AdminRole
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
-from app.schemas.user import UserUpdateRequest
+from app.utils.ids import parse_uuid
 
 
-async def register(db: AsyncSession, req: RegisterRequest) -> TokenResponse:
+def _token_response(user: User) -> dict:
+    token = create_access_token(str(user.id), user.username)
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user_id": str(user.id),
+        "username": user.username,
+    }
+
+
+async def register(db: AsyncSession, username: str, email: str, password: str) -> dict:
     """
     用户注册
     - 检查用户名和邮箱是否已存在
     - 创建用户并返回 JWT Token
     """
     # 检查用户名是否已存在
-    existing = await db.execute(select(User).where(User.username == req.username))
+    existing = await db.execute(select(User).where(User.username == username))
     if existing.scalar_one_or_none():
         raise ConflictException("用户名已被注册")
 
     # 检查邮箱是否已存在
-    existing = await db.execute(select(User).where(User.email == req.email))
+    existing = await db.execute(select(User).where(User.email == email))
     if existing.scalar_one_or_none():
         raise ConflictException("邮箱已被注册")
 
     # 创建用户
     user = User(
-        username=req.username,
-        email=req.email,
-        password_hash=hash_password(req.password),
+        username=username,
+        email=email,
+        password_hash=hash_password(password),
     )
     db.add(user)
     await db.flush()
 
     # 生成 Token
-    token = create_access_token(str(user.id), user.username)
-    return TokenResponse(
-        access_token=token,
-        user_id=str(user.id),
-        username=user.username,
-    )
+    return _token_response(user)
 
 
-async def login(db: AsyncSession, req: LoginRequest) -> TokenResponse:
+async def login(db: AsyncSession, account: str, password: str) -> dict:
     """
     用户登录
     - 支持用户名或邮箱登录
@@ -58,7 +61,7 @@ async def login(db: AsyncSession, req: LoginRequest) -> TokenResponse:
     """
     # 按用户名或邮箱查找用户
     stmt = select(User).where(
-        (User.username == req.account) | (User.email == req.account)
+        (User.username == account) | (User.email == account)
     )
     result = await db.execute(stmt)
     user = result.scalar_one_or_none()
@@ -69,21 +72,16 @@ async def login(db: AsyncSession, req: LoginRequest) -> TokenResponse:
         raise UnauthorizedException("账号已被禁用")
 
     # 验证密码
-    if not verify_password(req.password, user.password_hash):
+    if not verify_password(password, user.password_hash):
         raise UnauthorizedException("用户名或密码错误")
 
     # 生成 Token
-    token = create_access_token(str(user.id), user.username)
-    return TokenResponse(
-        access_token=token,
-        user_id=str(user.id),
-        username=user.username,
-    )
+    return _token_response(user)
 
 
 async def get_user_by_id(db: AsyncSession, user_id: str) -> User:
     """根据 ID 查找用户"""
-    uid = uuid.UUID(user_id)  # 字符串转 UUID 对象
+    uid = parse_uuid(user_id, "用户ID")
     result = await db.execute(select(User).where(User.id == uid))
     user = result.scalar_one_or_none()
     if not user:
@@ -91,31 +89,42 @@ async def get_user_by_id(db: AsyncSession, user_id: str) -> User:
     return user
 
 
-async def update_user(db: AsyncSession, user: User, req: UserUpdateRequest) -> User:
+async def update_user(
+    db: AsyncSession,
+    user: User,
+    username: str | None = None,
+    email: str | None = None,
+    password: str | None = None,
+    old_password: str | None = None,
+) -> User:
     """
     更新用户信息
     - 可单独修改用户名/邮箱/密码
     """
-    if req.username is not None:
+    if username is not None:
         # 检查新用户名是否被占用
         existing = await db.execute(
-            select(User).where(User.username == req.username, User.id != user.id)
+            select(User).where(User.username == username, User.id != user.id)
         )
         if existing.scalar_one_or_none():
             raise ConflictException("用户名已被使用")
-        user.username = req.username
+        user.username = username
 
-    if req.email is not None:
+    if email is not None:
         # 检查新邮箱是否被占用
         existing = await db.execute(
-            select(User).where(User.email == req.email, User.id != user.id)
+            select(User).where(User.email == email, User.id != user.id)
         )
         if existing.scalar_one_or_none():
             raise ConflictException("邮箱已被使用")
-        user.email = req.email
+        user.email = email
 
-    if req.password is not None:
-        user.password_hash = hash_password(req.password)
+    if password is not None:
+        if not old_password:
+            raise BadRequestException("修改密码需要提供旧密码")
+        if not verify_password(old_password, user.password_hash):
+            raise UnauthorizedException("旧密码错误")
+        user.password_hash = hash_password(password)
 
     await db.flush()
     return user

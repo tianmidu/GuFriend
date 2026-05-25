@@ -15,7 +15,7 @@
 from datetime import datetime
 from typing import List
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.intelligence import IntelligenceItem
@@ -86,12 +86,15 @@ async def find_matched_users(
         logger.info(f"[匹配] 情报无匹配字段，跳过")
         return []
 
+    time_filter = _build_time_filter(intelligence)
+
     # 执行查询
     stmt = (
         select(Subscription.user_id)
         .where(
             Subscription.is_active == True,
             or_(*conditions),
+            time_filter,
         )
         .distinct()
     )
@@ -104,6 +107,19 @@ async def find_matched_users(
         f" 匹配到 {len(user_ids)} 个用户"
     )
     return user_ids
+
+
+def _build_time_filter(intelligence: IntelligenceItem):
+    """Build subscription time-range filter for a published intelligence item."""
+    if intelligence.release_time is None:
+        return and_(
+            Subscription.time_start.is_(None),
+            Subscription.time_end.is_(None),
+        )
+    return and_(
+        or_(Subscription.time_start.is_(None), Subscription.time_start <= intelligence.release_time),
+        or_(Subscription.time_end.is_(None), Subscription.time_end >= intelligence.release_time),
+    )
 
 
 async def _build_keyword_conditions(

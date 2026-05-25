@@ -47,12 +47,33 @@ class Settings(BaseSettings):
     # ============ 服务配置 ============
     HOST: str = "0.0.0.0"
     PORT: int = 8000
+    CORS_ORIGINS: str = "*"  # 逗号分隔；生产环境建议配置为明确域名
 
     # ============ 采集配置 ============
     CRAWL_INTERVAL_WEIBO: int = 15  # 微博采集间隔（分钟）
     CRAWL_INTERVAL_TAOBAO: int = 30  # 淘宝采集间隔（分钟）
     CRAWL_INTERVAL_BILIBILI: int = 60  # B站采集间隔（分钟）
     CRAWLER_PROXY: str = ""  # AmiAmi 爬虫代理，格式 http://127.0.0.1:7890
+    AMIAMI_MAX_DETAIL_PER_KEYWORD: int = 20  # 每个关键词最多进入多少个详情页
+
+    def model_post_init(self, __context) -> None:
+        """生产环境启动前做最低限度的安全配置检查。"""
+        if self.APP_ENV == "production":
+            if self.JWT_SECRET_KEY == "dev-secret-key-change-in-production":
+                raise RuntimeError("生产环境必须配置 JWT_SECRET_KEY")
+            if self.CORS_ORIGINS == "*":
+                raise RuntimeError("生产环境必须配置明确的 CORS_ORIGINS")
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """将逗号分隔的 CORS 配置转换为 FastAPI 需要的列表。"""
+        if self.CORS_ORIGINS.strip() == "*":
+            return ["*"]
+        return [
+            origin.strip()
+            for origin in self.CORS_ORIGINS.split(",")
+            if origin.strip()
+        ]
 
 
 # 全局配置单例 — 其他模块从此处导入

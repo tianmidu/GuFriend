@@ -31,3 +31,7 @@ class UserUpdateRequest(BaseModel):
         default=None, min_length=6, max_length=128,
         description="新密码"
     )
+    old_password: Optional[str] = Field(
+        default=None, min_length=6, max_length=128,
+        description="旧密码，仅修改密码时需要"
+    )

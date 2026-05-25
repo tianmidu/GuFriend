@@ -11,9 +11,9 @@ SYSTEM_PROMPT = """你是一个谷圈情报分析助手。你的任务是从给�
 
 {
   "title": "情报标题（简洁概括，30字以内）",
-  "ip_name": "IP/作品名称（如 原神、崩坏星穹铁道、鬼灭之刃），如果文本没有明确提到则填 null",
-  "character_name": "角色名（如 芙宁娜、五条悟），如果没有明确提到则填 null",
-  "shop_name": "店铺/品牌名（如 米哈游旗舰店、Aniplex官方），如果没有明确提到则填 null",
+  "ip_name": "IP/作品英文名（如 Genshin Impact、Azur Lane、Demon Slayer），遇到日文名请翻译为英文，没有则填 null",
+  "character_name": "角色英文名（如 Furina、Gojo），遇到日文名请翻译为英文，没有则填 null",
+  "shop_name": "店铺/品牌英文名（如 AmiAmi、Aniplex），遇到日文名请翻译为英文，没有则填 null",
   "product_type": "商品类型，从以下选择：吧唧/徽章、立牌、手办、挂件、一番赏、咖啡厅/快闪、其他",
   "event_type": "事件类型，从以下选择：new_release（新品发售）、restock（补货）、collab（联动）、popup（快闪活动）、other（其他）",
   "release_time": "发售/活动时间（格式 YYYY-MM-DD 或 YYYY-MM-DD HH:MM），如果文本只提到模糊时间如'下周五'、'6月中旬'，请推算一个具体日期。如果完全没有时间信息则填 null",

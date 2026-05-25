@@ -43,7 +43,12 @@ async def create_subscription(
     - {"sub_type": "keyword", "sub_value": "生日系列"}
     """
     sub = await subscription_service.create_subscription(
-        db, current_user, req.sub_type, req.sub_value
+        db,
+        current_user,
+        req.sub_type,
+        req.sub_value,
+        time_start=req.time_start,
+        time_end=req.time_end,
     )
     return SubscriptionResponse.model_validate(sub)
 

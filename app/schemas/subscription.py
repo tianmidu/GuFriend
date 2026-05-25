@@ -18,6 +18,8 @@ class SubscriptionCreate(BaseModel):
         min_length=1, max_length=100,
         description="订阅值，如 '原神' / '芙宁娜' / '米哈游旗舰店' / '生日系列'"
     )
+    time_start: Optional[datetime] = Field(default=None, description="订阅起始时间")
+    time_end: Optional[datetime] = Field(default=None, description="订阅结束时间")
 
 
 class SubscriptionResponse(BaseModel):
@@ -26,6 +28,8 @@ class SubscriptionResponse(BaseModel):
     sub_type: str
     sub_value: str
     is_active: bool
+    time_start: Optional[datetime] = None
+    time_end: Optional[datetime] = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

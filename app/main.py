@@ -18,6 +18,8 @@ from fastapi.responses import JSONResponse
 from scalar_fastapi import get_scalar_api_reference
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.admin import router as admin_router
+from app.api.v1.crawlers import router as crawlers_router
 from app.api.v1.intelligence import router as intelligence_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.purchase import router as purchase_router
@@ -90,7 +92,7 @@ async def scalar_docs():
 # CORS 中间件 — 允许前端跨域访问
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # 开发环境允许所有来源，生产环境需要限制
+    allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -111,8 +113,10 @@ async def app_exception_handler(request: Request, exc: AppException) -> JSONResp
 
 app.include_router(system_router, prefix="/api/v1/system")
 app.include_router(auth_router, prefix="/api/v1/auth")
+app.include_router(admin_router, prefix="/api/v1/admin")
 app.include_router(users_router, prefix="/api/v1/users")
 app.include_router(intelligence_router, prefix="/api/v1/intelligence")
+app.include_router(crawlers_router, prefix="/api/v1/crawlers")
 app.include_router(subscriptions_router, prefix="/api/v1/subscriptions")
 app.include_router(notifications_router, prefix="/api/v1/notifications")
 app.include_router(purchase_router, prefix="/api/v1/purchase")

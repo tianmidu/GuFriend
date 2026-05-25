@@ -13,8 +13,7 @@ def show():
     st.title("帮抢管理")
     st.caption("查看和处理用户的帮抢请求")
 
-    r = api._auth_get("/purchase/")
-    items = r.json() if r and r.status_code == 200 else []
+    items = api.get_purchases()
 
     status_filter = st.selectbox("状态筛选",
         options=["全部","pending","accepted","processing","completed","failed","cancelled"],
@@ -24,7 +23,7 @@ def show():
         items = [i for i in items if i.get("status") == status_filter]
 
     if not items:
-        st.info("暂无帮抢请求")
+        st.info(st.session_state.get("api_error") or "暂无帮抢请求")
         return
 
     st.subheader(f"共 {len(items)} 条")
@@ -43,6 +42,8 @@ def show():
             for idx, (ns, btn) in enumerate(actions):
                 with cols[idx]:
                     if st.button(btn, key=f"pa_{req['id']}_{ns}"):
-                        api._auth_patch(f"/purchase/{req['id']}", {"status": ns})
-                        st.rerun()
+                        if api.update_purchase_status(req["id"], ns):
+                            st.rerun()
+                        else:
+                            st.error(st.session_state.get("api_error") or "更新失败")
         st.divider()

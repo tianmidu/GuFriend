@@ -64,10 +64,11 @@ class AmiamiCrawler(BaseCrawler):
         "Hololive",
     ]
 
-    def __init__(self, time_start=None, time_end=None, headless_mode=True):
+    def __init__(self, time_start=None, time_end=None, headless_mode=True, max_detail_per_keyword: int | None = None):
         self.time_start = time_start
         self.time_end = time_end
         self.headless_mode = headless_mode  # AmiAmi 检测 headless，默认 True 但需 False
+        self.max_detail_per_keyword = max_detail_per_keyword or settings.AMIAMI_MAX_DETAIL_PER_KEYWORD
 
     @property
     def platform_name(self) -> str:
@@ -100,7 +101,7 @@ class AmiamiCrawler(BaseCrawler):
             )
             ctx = await browser.new_context(
                 viewport={"width": 1280, "height": 900},
-                locale="ja-JP",
+                locale="en-US",
                 timezone_id="Asia/Tokyo",
             )
             page = await ctx.new_page()
@@ -162,7 +163,8 @@ class AmiamiCrawler(BaseCrawler):
             return []
 
         items = []
-        for idx, card in enumerate(cards[:5]):  # 先只取 5 个测试
+        limit = max(1, self.max_detail_per_keyword)
+        for idx, card in enumerate(cards[:limit]):
             detail_url = f"{BASE_URL}{card['link']}" if card["link"].startswith("/") else card["link"]
             if not detail_url.startswith("http"):
                 continue
@@ -171,12 +173,12 @@ class AmiamiCrawler(BaseCrawler):
                 detail = await self._extract_detail(page, detail_url, card)
                 if detail:
                     items.append(detail)
-                    logger.info(f"[AmiAmi] ({idx+1}/5) 详情提取成功: {detail.title[:40]}")
+                    logger.info(f"[AmiAmi] ({idx+1}/{limit}) 详情提取成功: {detail.title[:40]}")
                 else:
-                    logger.warning(f"[AmiAmi] ({idx+1}/5) 详情提取为空: {detail_url}")
+                    logger.warning(f"[AmiAmi] ({idx+1}/{limit}) 详情提取为空: {detail_url}")
                 await asyncio.sleep(1)  # 详情页间隔
             except Exception as e:
-                logger.warning(f"[AmiAmi] ({idx+1}/5) 详情页失败 {detail_url}: {e}")
+                logger.warning(f"[AmiAmi] ({idx+1}/{limit}) 详情页失败 {detail_url}: {e}")
                 continue
 
         return items

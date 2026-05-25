@@ -36,8 +36,8 @@ __all__ = [
     "Subscription",
     "SubscriptionType",
     # 情报
-    "IntelligenceItem",
     "IntelSource",
+    "IntelligenceItem",
     "IntelEventType",
     "IntelStatus",
     # 设备 & 推送

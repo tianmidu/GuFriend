@@ -19,7 +19,7 @@ from openai import AsyncOpenAI
 
 from app.ai.prompts import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
 from app.core.config import settings
-from app.crawler.base import RawItem
+from app.domain.crawler import RawItem
 from app.utils.logger import logger
 
 

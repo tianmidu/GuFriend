@@ -6,24 +6,9 @@
 """
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from datetime import datetime
 from typing import List
 
-
-@dataclass
-class RawItem:
-    """
-    原始采集数据 — 爬虫产出的统一数据结构
-    后续由 AI Parser 解析为 IntelligenceItem
-    """
-    platform: str  # 平台标识：weibo/taobao/bilibili
-    source_url: str  # 原始链接
-    title: str  # 标题（正文截取前50字符）
-    content: str  # 正文/描述
-    images: List[str] = field(default_factory=list)  # 图片URL列表
-    author: str = ""  # 发布者名称
-    published_at: datetime | None = None  # 发布时间
+from app.domain.crawler import RawItem
 
 
 class BaseCrawler(ABC):

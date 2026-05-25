@@ -17,13 +17,13 @@ router = APIRouter(tags=["认证"])
 @router.post("/register", response_model=TokenResponse, summary="用户注册")
 async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
     """注册新用户，成功后直接返回 Token（自动登录）"""
-    return await user_service.register(db, req)
+    return await user_service.register(db, req.username, req.email, req.password)
 
 
 @router.post("/login", response_model=TokenResponse, summary="用户登录")
 async def login(req: LoginRequest, db: AsyncSession = Depends(get_db)):
     """使用用户名或邮箱登录，返回 JWT Token"""
-    return await user_service.login(db, req)
+    return await user_service.login(db, req.account, req.password)
 
 
 @router.post("/refresh", response_model=TokenResponse, summary="刷新 Token")

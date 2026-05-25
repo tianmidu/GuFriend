@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.intelligence import IntelligenceItem
 from app.models.notification import NotificationStatus, PushNotification
+from app.models.notification import UserDevice
 from app.models.user import User
 from app.utils.logger import logger
 
@@ -71,10 +72,10 @@ async def list_user_notifications(
 
 async def mark_as_read(db: AsyncSession, user: User, notification_id: str) -> PushNotification:
     """将通知标记为已读"""
-    import uuid
     from app.core.exceptions import NotFoundException
+    from app.utils.ids import parse_uuid
 
-    uid = uuid.UUID(notification_id)
+    uid = parse_uuid(notification_id, "通知ID")
     result = await db.execute(
         select(PushNotification).where(
             PushNotification.id == uid,
@@ -85,6 +86,40 @@ async def mark_as_read(db: AsyncSession, user: User, notification_id: str) -> Pu
     if not notification:
         raise NotFoundException("通知不存在")
     notification.status = NotificationStatus.READ
+    await db.flush()
+    return notification
+
+
+async def list_pending_notifications(
+    db: AsyncSession, limit: int = 100
+) -> List[PushNotification]:
+    """获取待发送通知。"""
+    result = await db.execute(
+        select(PushNotification)
+        .where(PushNotification.status == NotificationStatus.PENDING)
+        .limit(limit)
+    )
+    return list(result.scalars().all())
+
+
+async def list_active_devices(db: AsyncSession, user_id: str) -> List[UserDevice]:
+    """获取用户活跃设备。"""
+    result = await db.execute(
+        select(UserDevice).where(
+            UserDevice.user_id == user_id,
+            UserDevice.is_active == True,
+        )
+    )
+    return list(result.scalars().all())
+
+
+async def update_notification_status(
+    db: AsyncSession,
+    notification: PushNotification,
+    status: NotificationStatus,
+) -> PushNotification:
+    """更新通知发送状态。"""
+    notification.status = status
     await db.flush()
     return notification
 

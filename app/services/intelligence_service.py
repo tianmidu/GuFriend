@@ -2,16 +2,16 @@
 情报服务 — 情报入库、查询、状态管理
 """
 
-import uuid
 from typing import List, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.parser import AIParser, ParsedIntelligence
-from app.core.exceptions import NotFoundException
-from app.crawler.base import RawItem
+from app.core.exceptions import BadRequestException, NotFoundException
+from app.domain.crawler import RawItem
 from app.models.intelligence import IntelSource, IntelStatus, IntelligenceItem
+from app.utils.ids import parse_uuid
 
 
 async def parse_and_save_batch(
@@ -69,6 +69,7 @@ async def _save_one(db: AsyncSession, parsed: ParsedIntelligence) -> Intelligenc
 
     # 映射平台名到 IntelSource 枚举
     source_map = {
+        "amiami": IntelSource.AMIAMI,
         "weibo": IntelSource.WEIBO,
         "bilibili": IntelSource.BILIBILI,
         "taobao": IntelSource.TAOBAO,
@@ -123,7 +124,7 @@ async def count_intelligence(db: AsyncSession, status: str = "published") -> int
 
 async def get_intelligence(db: AsyncSession, item_id: str) -> IntelligenceItem:
     """查询单条情报"""
-    uid = uuid.UUID(item_id)
+    uid = parse_uuid(item_id, "情报ID")
     result = await db.execute(
         select(IntelligenceItem).where(IntelligenceItem.id == uid)
     )
@@ -140,7 +141,7 @@ async def update_intelligence(
     管理员修改情报
     req 为 IntelligenceUpdateRequest（Pydantic Model）
     """
-    uid = uuid.UUID(item_id)
+    uid = parse_uuid(item_id, "情报ID")
     result = await db.execute(
         select(IntelligenceItem).where(IntelligenceItem.id == uid)
     )
@@ -148,13 +149,29 @@ async def update_intelligence(
     if not item:
         raise NotFoundException("情报不存在")
 
-    # 仅更新传入的字段
     update_data = req.model_dump(exclude_unset=True)
+    status_value = update_data.pop("status", None)
+
+    # 先更新普通字段，状态流转最后统一处理，避免绕过发布副作用。
     for key, value in update_data.items():
         setattr(item, key, value)
 
-    await db.flush()
+    if status_value is not None:
+        try:
+            status = IntelStatus(status_value)
+        except ValueError:
+            valid = ", ".join(item.value for item in IntelStatus)
+            raise BadRequestException(f"无效的情报状态: {status_value}，有效值: {valid}")
+        item = await update_intelligence_status(db, item_id, status)
+    else:
+        await db.flush()
+
     return item
+
+
+def _status_value(status) -> str:
+    """兼容 SQLAlchemy 返回 str 或 Enum 的状态值。"""
+    return getattr(status, "value", status)
 
 
 async def update_intelligence_status(
@@ -162,11 +179,12 @@ async def update_intelligence_status(
 ) -> IntelligenceItem:
     """更新情报状态（draft → published → archived）"""
     item = await get_intelligence(db, item_id)
+    old_status = _status_value(item.status)
     item.status = status
     await db.flush()
 
-    # 发布时触发匹配 → 通知订阅用户
-    if status == IntelStatus.PUBLISHED:
+    # 只有从非 published 切到 published 时才创建通知，避免重复发布重复通知。
+    if old_status != IntelStatus.PUBLISHED.value and status == IntelStatus.PUBLISHED:
         from app.services.matching_service import find_matched_users
         from app.services.notification_service import create_notifications_for_intelligence
 

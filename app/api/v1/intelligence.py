@@ -5,7 +5,14 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db
+from app.api.deps import (
+    ensure_admin_permission,
+    get_db,
+    get_optional_current_user,
+    require_admin_permission,
+)
+from app.models.intelligence import IntelStatus
+from app.models.user import User
 from app.schemas.intelligence import (
     IntelligenceListResponse,
     IntelligenceResponse,
@@ -21,6 +28,7 @@ async def list_intelligence(
     status: str = Query(default="published", description="情报状态: draft/published/archived"),
     page: int = Query(default=1, ge=1, description="页码"),
     page_size: int = Query(default=20, ge=1, le=100, description="每页数量"),
+    current_user: User | None = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -29,6 +37,13 @@ async def list_intelligence(
     默认只返回已发布(published)的情报。
     管理员可通过 status=draft 查看待审核情报。
     """
+    if status != IntelStatus.PUBLISHED.value:
+        if current_user is None:
+            from app.core.exceptions import UnauthorizedException
+
+            raise UnauthorizedException("查看非公开情报需要登录")
+        await ensure_admin_permission(db, current_user, "intel")
+
     items = await intelligence_service.list_intelligence(
         db, status=status, limit=page_size, offset=(page - 1) * page_size
     )
@@ -53,11 +68,11 @@ async def get_intelligence(item_id: str, db: AsyncSession = Depends(get_db)):
 async def update_intelligence(
     item_id: str,
     req: IntelligenceUpdateRequest,
+    _admin=Depends(require_admin_permission("intel")),
     db: AsyncSession = Depends(get_db),
 ):
     """
     管理员修改情报信息（标题、分类、状态等）
-    目前不校验管理员权限，P3 阶段加入
     """
     item = await intelligence_service.update_intelligence(db, item_id, req)
     return IntelligenceResponse.model_validate(item)
