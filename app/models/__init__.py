@@ -8,6 +8,7 @@ from app.models.admin import Admin, AdminRole
 from app.models.base import Base, TimestampMixin, UUIDMixin
 from app.models.crawl_log import CrawlLog, CrawlStatus
 from app.models.crawler_config import CrawlerConfig
+from app.models.crawler_keyword import CrawlerKeyword
 from app.models.intelligence import (
     IntelEventType,
     IntelSource,
@@ -55,4 +56,5 @@ __all__ = [
     "CrawlLog",
     "CrawlStatus",
     "CrawlerConfig",
+    "CrawlerKeyword",
 ]

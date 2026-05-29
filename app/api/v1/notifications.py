@@ -16,12 +16,16 @@ router = APIRouter(tags=["通知"])
 @router.get("/", response_model=list[NotificationResponse], summary="我的通知")
 async def list_notifications(
     limit: int = Query(default=50, ge=1, le=200),
+    intelligence_only: bool = Query(default=False),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """获取当前用户的推送通知列表（最新 50 条）"""
     notifications = await notification_service.list_user_notifications(
-        db, current_user, limit=limit
+        db,
+        current_user,
+        limit=limit,
+        intelligence_only=intelligence_only,
     )
     return [NotificationResponse.model_validate(n) for n in notifications]
 

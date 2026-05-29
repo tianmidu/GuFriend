@@ -17,6 +17,7 @@ class CrawlStatus(str, enum.Enum):
     RUNNING = "running"
     SUCCESS = "success"
     FAILED = "failed"
+    STOPPED = "stopped"
 
 
 class CrawlLog(Base, UUIDMixin):

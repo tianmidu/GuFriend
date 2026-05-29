@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import BadRequestException, ConflictException, NotFoundException, UnauthorizedException
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.admin import Admin, AdminRole
+from app.models.subscription import Subscription
 from app.models.user import User
 from app.utils.ids import parse_uuid
 
@@ -51,6 +52,55 @@ async def register(db: AsyncSession, username: str, email: str, password: str) -
 
     # 生成 Token
     return _token_response(user)
+
+
+async def _create_initial_subscriptions(
+    db: AsyncSession,
+    user: User,
+    favorite_ip: str | None,
+    circle: str | None,
+    initial_keywords: list[str],
+) -> None:
+    items: list[tuple[str, str]] = []
+    if favorite_ip and favorite_ip.strip():
+        items.append(("ip", favorite_ip.strip()))
+    if circle and circle.strip():
+        items.append(("keyword", circle.strip()))
+    for keyword in initial_keywords[:3]:
+        value = str(keyword).strip()
+        if value:
+            items.append(("keyword", value))
+
+    seen: set[tuple[str, str]] = set()
+    for sub_type, value in items:
+        key = (sub_type, value.casefold())
+        if key in seen:
+            continue
+        seen.add(key)
+        db.add(Subscription(user_id=user.id, sub_type=sub_type, sub_value=value))
+
+
+async def register_with_initial_interests(
+    db: AsyncSession,
+    username: str,
+    email: str,
+    password: str,
+    favorite_ip: str | None = None,
+    circle: str | None = None,
+    initial_keywords: list[str] | None = None,
+) -> dict:
+    data = await register(db, username, email, password)
+    result = await db.execute(select(User).where(User.id == parse_uuid(data["user_id"], "用户ID")))
+    user = result.scalar_one()
+    await _create_initial_subscriptions(
+        db,
+        user,
+        favorite_ip=favorite_ip,
+        circle=circle,
+        initial_keywords=initial_keywords or [],
+    )
+    await db.flush()
+    return data
 
 
 async def login(db: AsyncSession, account: str, password: str) -> dict:

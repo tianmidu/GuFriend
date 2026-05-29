@@ -69,6 +69,27 @@ async def list_subscriptions(db: AsyncSession, user: User) -> List[Subscription]
     return list(result.scalars().all())
 
 
+async def list_active_search_keywords(db: AsyncSession) -> list[str]:
+    """Return active subscription values used as crawler search keywords."""
+    result = await db.execute(
+        select(Subscription.sub_value)
+        .where(
+            Subscription.is_active.is_(True),
+            Subscription.sub_value.is_not(None),
+        )
+        .order_by(Subscription.sub_value.asc())
+    )
+    keywords: list[str] = []
+    seen: set[str] = set()
+    for value in result.scalars().all():
+        keyword = str(value).strip()
+        key = keyword.casefold()
+        if keyword and key not in seen:
+            seen.add(key)
+            keywords.append(keyword)
+    return keywords
+
+
 async def get_subscription(db: AsyncSession, user: User, sub_id: str) -> Subscription:
     """获取用户的单条订阅"""
     uid = parse_uuid(sub_id, "订阅ID")

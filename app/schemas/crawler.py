@@ -34,6 +34,32 @@ class CrawlerRunResponse(BaseModel):
     raw_count: int
     saved_count: int
     preview: list[dict]
+    error_message: str | None = None
+
+
+class CrawlerActionResponse(BaseModel):
+    """Crawler start/stop response."""
+
+    crawler_name: str
+    accepted: bool
+    message: str
+
+
+class CrawlerKeywordCreate(BaseModel):
+    """Manual crawler keyword creation request."""
+
+    crawler_name: str = Field(default="amiami", min_length=1, max_length=50)
+    keyword: str = Field(min_length=1, max_length=100)
+
+
+class CrawlerKeywordResponse(BaseModel):
+    """Keyword shown in crawler management."""
+
+    id: uuid.UUID | None = None
+    crawler_name: str
+    keyword: str
+    source_type: str
+    created_at: datetime | None = None
 
 
 class CrawlLogResponse(BaseModel):

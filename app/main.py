@@ -10,7 +10,12 @@ API 文档自动生成：
     ReDoc:       http://localhost:8000/redoc
 """
 
+import asyncio
+import sys
 from contextlib import asynccontextmanager
+
+if sys.platform.startswith("win"):
+    asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -29,7 +34,7 @@ from app.api.v1.users import router as users_router
 from app.core.config import settings
 from app.core.database import async_session_factory, init_db
 from app.core.exceptions import AppException
-from app.scheduler.tasks import start_scheduler, stop_scheduler
+from app.scheduler.tasks import stop_scheduler
 from app.services.user_service import create_admin_seed
 from app.utils.logger import logger
 
@@ -61,8 +66,7 @@ async def lifespan(app: FastAPI):
 
     logger.info(f"       API文档: http://{settings.HOST}:{settings.PORT}/api-docs")
 
-    # 启动定时爬虫
-    await start_scheduler()
+    logger.info("       定时爬虫默认不自动启动；可在后台手动运行。")
 
     yield  # 应用运行中
 

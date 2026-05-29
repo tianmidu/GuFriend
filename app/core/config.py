@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "谷友 GuFriend"
     APP_VERSION: str = "0.1.0"
     DEBUG: bool = True
+    SQL_ECHO: bool = False
 
     # ============ 数据库 ============
     DATABASE_URL: str = "sqlite+aiosqlite:///./gufriend.db"
@@ -55,6 +56,10 @@ class Settings(BaseSettings):
     CRAWL_INTERVAL_BILIBILI: int = 60  # B站采集间隔（分钟）
     CRAWLER_PROXY: str = ""  # AmiAmi 爬虫代理，格式 http://127.0.0.1:7890
     AMIAMI_MAX_DETAIL_PER_KEYWORD: int = 20  # 每个关键词最多进入多少个详情页
+    AMIAMI_VERIFY_WAIT_SECONDS: int = 90  # 遇到真人验证时最多等待人工处理多久
+    AMIAMI_USER_DATA_DIR: str = "./.crawler/amiami-profile"  # 保存验证后的浏览器会话
+    AMIAMI_PAGE_RETRY: int = 3  # AmiAmi 临时系统错误/加载异常时重试次数
+    CRAWLER_SAVE_BATCH_SIZE: int = 5  # 爬虫每收集多少条详情就解析入库一次
 
     def model_post_init(self, __context) -> None:
         """生产环境启动前做最低限度的安全配置检查。"""

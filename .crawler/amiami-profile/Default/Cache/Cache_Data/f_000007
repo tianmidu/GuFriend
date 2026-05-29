@@ -1,0 +1,471 @@
+var zdGifPath = 'https://amiami.search.zetacx.net/static/__zd.gif';
+var zdCookieDomain = document.domain.slice(-3) == '.jp' ? 'amiami.jp' : 'amiami.com'
+
+var ZdActionTag = function(zdGifPath, zdCookieDomain) {
+    'use strict';
+
+    this.storageAvailable = function(type) {
+        try {
+            var storage = window[type],
+                x = '__storage_test__';
+            storage.setItem(x, x);
+            storage.removeItem(x);
+            return true;
+        } catch(e) {
+            return e instanceof DOMException && (
+                e.code === 22 ||
+                e.code === 1014 ||
+                e.name === 'QuotaExceededError' ||
+                e.name === 'NS_ERROR_DOM_QUOTA_REACHED') &&
+                storage.length !== 0;
+        }
+    }
+
+    this.gifPath = zdGifPath;
+    this.cookieDomain = zdCookieDomain;
+    this.hasLocalStorage = this.storageAvailable("localStorage");
+    this.hasSessionStorage = this.storageAvailable("sessionStorage");
+
+    this.generateUuid = function() {
+        let chars = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".split("");
+        for (let i = 0, len = chars.length; i < len; i++) {
+            switch (chars[i]) {
+                case "x":
+                    chars[i] = Math.floor(Math.random() * 16).toString(16);
+                    break;
+                case "y":
+                    chars[i] = (Math.floor(Math.random() * 4) + 8).toString(16);
+                    break;
+            }
+        }
+        return chars.join("");
+    }
+
+    this.updateAndGetUserInfo = function() {
+        let userInfo = new Object();
+
+        let cookieUserIdKey = "zd-cookie-user-id";
+        userInfo.cookieUserId = this.getCookie(cookieUserIdKey) || this.generateUuid();
+        this.setCookie(cookieUserIdKey, userInfo.cookieUserId, 1000)
+
+        let cookieSessionIdKey = "zd-cookie-session-id";
+        userInfo.cookieSessionId = this.getCookie(cookieSessionIdKey) || this.generateUuid();
+        this.setCookie(cookieSessionIdKey, userInfo.cookieSessionId, 30 / 1440)
+
+        let storageUserIdKey = "zd-storage-user-id";
+        userInfo.storageUserId = this.getLocalStorage(storageUserIdKey) || this.generateUuid();
+        this.setLocalStorage(storageUserIdKey, userInfo.storageUserId)
+
+        let storageSessionIdKey = "zd-storage-session-id";
+        userInfo.storageSessionId = this.getSessionStorage(storageSessionIdKey) || this.generateUuid();
+        this.setSessionStorage(storageSessionIdKey, userInfo.storageSessionId)
+
+        return userInfo
+    }
+
+    this.getUrlParams = function(key, url) {
+        if (!url) url = window.location.href;
+        key = key.replace(/[\[\]]/g, "\\$&");
+        var regex = new RegExp("[?&]" + key + "(=([^&#]*)|&|#|$)"),
+        results = regex.exec(url);
+        if (!results) return '';
+        if (!results[2]) return '';
+        return (results[2].replace(/\+/g, " "));
+    }
+
+    this.getParamBase = function() {
+        let userInfo = this.updateAndGetUserInfo();
+        let userParams =
+            'user_id=' + userInfo.cookieUserId +
+            '&session_key=' + userInfo.cookieSessionId +
+            '&storage_user_id=' + userInfo.storageUserId +
+            '&storage_session_id=' + userInfo.storageSessionId;
+        let now = new Date();
+        let pageParams =
+            '&path=' + encodeURIComponent(location.href) +
+            '&referrer=' + encodeURIComponent(document.referrer) +
+            '&request_id=' + this.generateUuid() +
+            '&at=' + now.toISOString();
+        let cookieRefParams =
+            '&cookie_ref_word=' + zdRefInfo.word +
+            '&cookie_ref_cate=' + zdRefInfo.cate
+        let error = '&is_error_page=' + this.is_error_page()
+        return userParams + pageParams + cookieRefParams + error;
+    }
+
+    this.is_error_page = function() {
+        let title = document.querySelector('title')
+        if (title) {
+            title = title.text
+        } else {
+            title = 'none'
+        }
+        if (title.substr(0, 12) === '[エラーが発生しました]') {
+            return 1;
+        }
+        return 0
+    }
+
+    this.addImg = function(param) {
+        let src = zdGifPath + '?' + param;
+        let img = document.createElement("img");
+        img.setAttribute("src", src);
+        img.setAttribute("style", "display: none;");
+        document.body.appendChild(img);
+    }
+
+    this.cartBase = function(product, type) {
+        let param = this.getParamBase();
+        param += '&log_type=' + type
+        param += '&' + type + '=' + encodeURIComponent(JSON.stringify(product));
+        this.addImg(param);
+    }
+
+    this.getCookie = function(name) {
+        if (!document.cookie) {
+            return null;
+        }
+        var cookieValue = null;
+        var cookies = document.cookie.split(';');
+        for (var i = 0; i < cookies.length; i++) {
+          var cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) == (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+        return cookieValue;
+    };
+
+    this.setCookie = function(key, val, expiredays){
+        let s = key + "=" + escape(val) + ';';
+        s += "path=/;"
+        if(expiredays){
+            let extime = new Date().getTime();
+            let cltime = new Date(extime + (60*60*24*1000*expiredays));
+            let exdate = cltime.toUTCString();
+            s += "expires=" + exdate + ';';
+        }
+        s += 'domain=' + this.cookieDomain + ';'
+        document.cookie=s;
+    };
+
+    this.setSessionStorage = function(key, val) {
+        if (this.hasSessionStorage) {
+            sessionStorage.setItem(key, val);
+        }
+    }
+    this.getSessionStorage = function(key) {
+        if (this.hasSessionStorage) {
+            return sessionStorage.getItem(key);
+        }
+        return null
+    }
+    this.setLocalStorage = function(key, val) {
+        if (this.hasLocalStorage) {
+            localStorage.setItem(key, val);
+        }
+    }
+    this.getLocalStorage = function(key) {
+        if (this.hasLocalStorage) {
+            return localStorage.getItem(key);
+        }
+        return null
+    }
+
+    this.updateCookieRefInfo = function() {
+        zdRefInfo.word = this.getCookie('zeta-ref-word') || '';
+        zdRefInfo.cate = this.getCookie('zeta-ref-cate') || '';
+        this.setCookie('zeta-ref-word', this.getUrlParams('s_keywords') || '', 10 / 1440)
+        this.setCookie('zeta-ref-cate', this.getUrlParams('s_cate_tag') || '', 10 / 1440)
+    }
+
+    this.register = function() {
+        let param = ''
+        var purchase = 0
+        if (typeof zdAddTransaction !== 'undefined') {
+            let transaction = JSON.stringify(zdAddTransaction);
+            param += '&transaction=' + encodeURIComponent(transaction);
+        }
+        if (typeof zdAddItem !== 'undefined') {
+            param += '&log_type=purchase'
+            purchase = 1
+            let items = JSON.stringify(zdAddItem);
+            param += '&items=' + encodeURIComponent(items);
+        }
+        if (!purchase) {
+            param += '&log_type=access'
+        }
+        this.updateCookieRefInfo();
+        param = this.getParamBase() + param;
+        this.addImg(param);
+    }
+}
+
+var zdRefInfo = new Object()
+var zdActionTag = new ZdActionTag(zdGifPath, zdCookieDomain)
+
+function zdAddToCart(product) {
+    zdActionTag.cartBase(product, 'cart_in');
+}
+
+function zdRemoveFromCart(product) {
+    zdActionTag.cartBase(product, 'cart_remove');
+}
+
+function zdAddToFavorite(product) {
+    zdActionTag.cartBase(product, 'add_fav');
+}
+
+function zdRemoveFromFavorite(product) {
+    zdActionTag.cartBase(product, 'remove_fav');
+}
+
+if (document.readyState !== 'loading') {
+    zdActionTag.register();
+} else {
+    document.addEventListener('DOMContentLoaded', function(){
+        zdActionTag.register();
+    });
+}
+
+// ハッシュタグ描画処理
+initializeHashtagObserver();
+zhRenderHashtagLinks();
+
+function initializeHashtagObserver() {
+
+    const mainContent = document.querySelector(".main-content");
+    if (!mainContent) {
+        return;
+    }
+    const zhObserver = new MutationObserver((mutationsList) => {
+        for (const mutation of mutationsList) {
+            if (mutation.type === "childList") {
+                mutation.addedNodes.forEach(node => {
+                    if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains("sub-content_position_center")) {
+                        zhRenderHashtagLinks();
+                    }
+                });
+            }
+        }
+    });
+
+    zhObserver.observe(mainContent, {
+        childList: true,
+        subtree: true
+    });
+
+    zhRenderHashtagLinks();
+}
+
+async function zhRenderHashtagLinks() {
+    if (window._zhHashtagLinksRendered) return;
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlMapping = {
+        'j': {
+            'list': 'https://slist.amiami.jp/top/search/list',
+            'detail': 'https://www.amiami.jp/top/detail/detail',
+        },
+        'e': {
+            'list': 'https://www.amiami.com/eng/search/list',
+            'detail': 'https://www.amiami.com/eng/detail',
+        },
+        'c': {
+            'list': 'https://www.amiami.com/cn/search/list',
+            'detail': 'https://www.amiami.com/cn/detail',
+        }
+    };
+    const pageUrl = window.location.origin + window.location.pathname;
+    var language = null;
+    var pageType = null;
+    for (const [key, value] of Object.entries(urlMapping)) {
+        if (pageUrl.startsWith(value['list'])) {
+            language = key;
+            pageType = 'list';
+        } else if (pageUrl.startsWith(value['detail'])) {
+            language = key;
+            pageType = 'detail';
+        }
+    }
+    if (language === null || pageType === null) { return;}
+
+    const targetObjects = await initializeHashtagRenderingWithRetry();
+    const searchKeywords = urlParams.get('s_keywords') || '';
+    if (pageType === 'list' && !searchKeywords) {
+        return;
+    }
+
+    fetchHashtags(searchKeywords, language)
+        .then(hashtags => {
+            if (hashtags.length > 0) {
+                renderHashtagLinks(targetObjects, hashtags);
+            }
+            if (language == 'j'){
+                window._zhHashtagLinksRendered = true;
+            }
+        });
+
+    function renderHashtagLinks(targetObjects, hashtags) {
+        targetObjects.forEach(target => {
+            if (!target) return;
+
+            // 既存のハッシュタグをクリア
+            const existingHashtags = target.querySelector(".hashtag-container");
+            if (existingHashtags) existingHashtags.remove();
+
+            const hashtagContainer = document.createElement('div');
+            hashtagContainer.className = 'hashtag-container';
+
+            hashtags.forEach(data => {
+                const link = document.createElement('a');
+                link.href = createDestinationUrl(data['label']);
+                link.className = 'hashtag';
+                link.textContent = `#${data['label']}`;
+                link.target = '_self';
+                hashtagContainer.appendChild(link);
+            });
+
+            target.appendChild(hashtagContainer);
+        });
+    }
+
+    function initializeHashtagRendering() {
+        let zhHashtagTags = document.getElementsByClassName('zh-hashtag-search');
+        let defaultTargets = []
+        if (language === 'j') {
+            if (pageType === 'list') {
+                const productsElement = document.getElementById('products');
+                if (productsElement) {
+                    defaultTargets.push(productsElement);
+                }
+
+                let uiLinkElements = document.getElementsByClassName('ui-link ui-btn ui-icon-carat-r ui-btn-icon-right ui-shadow ui-corner-all');
+                if (uiLinkElements.length > 1 && uiLinkElements[1] && uiLinkElements[1].parentElement) {
+                    defaultTargets.push(uiLinkElements[1].parentElement);
+                }
+            } else if (pageType === 'detail') {
+                let explainElement = document.getElementById('explain');
+                if (explainElement) {
+                    defaultTargets.push(explainElement);
+                }
+
+                let productInfoEle = Array.from(document.querySelectorAll('[data-role="collapsible"]'))
+                .find(element => element.querySelector('a')?.textContent.includes('商品情報'));
+
+                if (productInfoEle && productInfoEle.parentElement) {
+                    defaultTargets.push(productInfoEle.parentElement);
+                }
+            }
+        } else {
+            if (pageType === 'list') {
+                const subContentElement = document.querySelector('.sub-content_position_center');
+                if (subContentElement) {
+                    defaultTargets.push(subContentElement);
+                }
+            } else {
+                const itemAboutElement = document.querySelector('.item-about');
+                if (itemAboutElement) {
+                    defaultTargets.push(itemAboutElement);
+                }
+            }
+        }
+
+        let targetObjects = zhHashtagTags.length > 0 ? Array.from(zhHashtagTags) : defaultTargets;
+        targetObjects = targetObjects.filter(target => target !== null && target !== undefined);
+
+        addHashtagStyle();
+        return targetObjects;
+    }
+
+    async function initializeHashtagRenderingWithRetry() {
+        let maxRetry = 3;
+        let interval = 100
+        for (let i = 0; i < maxRetry; i++) {
+            const targets = initializeHashtagRendering();
+            if (targets && targets.length > 0) {
+                return targets;
+            }
+            if (i < maxRetry - 1) {
+                await new Promise(resolve => setTimeout(resolve, interval));
+            }
+        }
+        return [];
+    }
+
+    async function fetchHashtags(searchKeywords, language) {
+        const zsHashtagApiPath = 'https://amiami.search.zetacx.net/api/hashtag';
+        let apiUrl
+        if (pageType === 'list') {
+            apiUrl = `${zsHashtagApiPath}?q=${encodeURIComponent(searchKeywords)}&lang=${language}`;
+        } else if (pageType === 'detail') {
+            if (urlParams.get('gcode')) {
+                apiUrl = `${zsHashtagApiPath}?gcode=${urlParams.get('gcode')}&lang=${language}`;
+            } else if (urlParams.get('scode')) {
+                apiUrl = `${zsHashtagApiPath}?scode=${urlParams.get('scode')}&lang=${language}`;
+            } else {
+                return [];
+            }
+        }
+
+        try {
+            const response = await fetch(apiUrl);
+            const data = await response.json();
+            return data;
+        } catch (error) {
+            console.error('ハッシュタグの取得に失敗しました:', error);
+            return [];
+        }
+    }
+
+    function createDestinationUrl(hashtag) {
+        let listPageUrl = urlMapping[language]['list'];
+        let destinationUrl = `${listPageUrl}?s_keywords=%23${encodeURIComponent(hashtag.replaceAll(" ", "_"))}`;
+
+        const transferUrlParams = {
+            'submit_btn': urlParams.get('submit_btn') || '',
+            'pagemax': urlParams.get('pagemax') || '60',
+            's_st_list_preorder_available': urlParams.get('s_st_list_preorder_available') || '1',
+            's_st_list_backorder_available': urlParams.get('s_st_list_backorder_available') || '1',
+            's_st_list_newitem_available': urlParams.get('s_st_list_newitem_available') || '1',
+            's_st_condition_flg': urlParams.get('s_st_condition_flg') || '1',
+            '_gl': urlParams.get('_gl') || '',
+        };
+        Object.keys(transferUrlParams).forEach(key => {
+            if (transferUrlParams[key]) {
+                destinationUrl += `&${key}=${transferUrlParams[key]}`;
+            }
+        });
+
+        return destinationUrl;
+    }
+
+    function addHashtagStyle() {
+        if (document.getElementById('zh-hashtag-style')) return;
+
+        let style = document.createElement('style');
+        style.id = 'zh-hashtag-style';
+        style.textContent = `
+            .hashtag-container {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                margin: 20px;
+            }
+            .hashtag {
+                text-decoration: none;
+                color: #007bff;
+                background-color: #f2f2f2;
+                padding: 6px 12px;
+                border-radius: 16px;
+                font-size: 14px;
+                transition: background-color 0.3s ease, color 0.3s ease;
+            }
+            .hashtag:hover {
+                background-color: #007bff;
+                color: #fff;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+}

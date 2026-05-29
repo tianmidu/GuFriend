@@ -1,8 +1,4 @@
-"""
-情报管理 — 前后端分离版
-========================
-情报审核和爬虫管理均通过后端 API。
-"""
+"""Intelligence review and crawler management views."""
 
 import sys
 from pathlib import Path
@@ -14,61 +10,87 @@ import streamlit as st
 from app.admin.api_client import api
 
 EVENT_TYPES = ["new_release", "restock", "collab", "popup", "other"]
+EVENT_LABELS = {
+    "new_release": "新品",
+    "restock": "补货",
+    "collab": "联动",
+    "popup": "快闪",
+    "other": "其他",
+}
 
 
 def show():
     st.title("情报管理")
-    tab1, tab2 = st.tabs(["情报审核", "爬虫管理"])
-    with tab1:
+    section = st.radio(
+        "栏目",
+        ["情报审核", "爬虫管理"],
+        horizontal=True,
+        label_visibility="collapsed",
+        key="intel_admin_section",
+    )
+    if section == "情报审核":
         _show_intel_tab()
-    with tab2:
+    else:
         _show_crawler_tab()
 
-
-# ================= 情报审核 =================
 
 def _show_intel_tab():
     st.caption("查看和管理情报，支持筛选和状态修改")
 
     c1, c2, c3 = st.columns([1, 1, 2])
     with c1:
-        status_filter = st.selectbox("状态筛选",
+        status_filter = st.selectbox(
+            "状态筛选",
             options=["published", "draft", "archived"],
-            format_func=lambda x: {"published":"已发布","draft":"草稿","archived":"已归档"}.get(x, x),
-            key="status_filter")
+            format_func=lambda x: {"published": "已发布", "draft": "草稿", "archived": "已归档"}.get(x, x),
+            key="status_filter",
+        )
     with c2:
-        event_filter = st.selectbox("事件类型",
+        event_filter = st.selectbox(
+            "事件类型",
             options=["全部"] + EVENT_TYPES,
-            format_func=lambda x: {"全部":"全部","new_release":"新品","restock":"补货","collab":"联动","popup":"快闪","other":"其他"}.get(x, x),
-            key="event_filter")
+            format_func=lambda x: {"全部": "全部", **EVENT_LABELS}.get(x, x),
+            key="event_filter",
+        )
     with c3:
         st.caption("")
-        st.button("刷新", key="refresh_intel", type="primary")
+        if st.button("刷新", key="refresh_intel", type="primary"):
+            st.session_state.pop("api_cache", None)
+            st.rerun()
 
     items = api.get_intelligence(status_filter)
+    if event_filter != "全部":
+        items = [item for item in items if item.get("event_type") == event_filter]
+
     if not items:
-        st.info("暂无情报")
+        st.info(st.session_state.get("api_error") or "暂无情报")
         return
 
-    if event_filter != "全部":
-        items = [i for i in items if i.get("event_type") == event_filter]
-
     st.subheader(f"共 {len(items)} 条")
-
     for item in items:
-        icon = {"draft":"🟡","published":"🟢","archived":"⚫"}.get(item.get("status"), "")
-        st.markdown(f"{icon} **{item.get('title', '')}**")
+        status_label = {"draft": "[草稿]", "published": "[已发布]", "archived": "[归档]"}.get(item.get("status"), "")
+        st.markdown(f"{status_label} **{item.get('title', '')}**")
+
         parts = []
-        if item.get("ip_name"): parts.append(f"IP: {item['ip_name']}")
-        if item.get("character_name"): parts.append(f"角色: {item['character_name']}")
+        if item.get("source"):
+            parts.append(f"来源: {item['source']}")
+        if item.get("ip_name"):
+            parts.append(f"IP: {item['ip_name']}")
+        if item.get("character_name"):
+            parts.append(f"角色: {item['character_name']}")
         if item.get("event_type"):
-            parts.append({"new_release":"新品","restock":"补货","collab":"联动","popup":"快闪"}.get(item['event_type'], item['event_type']))
-        if item.get("release_time"): parts.append(f"发售: {item['release_time'][:10]}")
-        if item.get("ai_confidence"): parts.append(f"置信度: {item['ai_confidence']:.0%}")
+            parts.append(EVENT_LABELS.get(item["event_type"], item["event_type"]))
+        if item.get("release_time"):
+            parts.append(f"发售: {item['release_time'][:10]}")
+        if item.get("ai_confidence") is not None:
+            parts.append(f"置信度: {item['ai_confidence']:.0%}")
         st.caption(" | ".join(parts))
 
-        c1, c2 = st.columns([4, 1])
-        with c2:
+        if item.get("source_url"):
+            st.caption(item["source_url"])
+
+        _, action_col = st.columns([4, 1])
+        with action_col:
             if item.get("status") == "draft":
                 if st.button("发布", key=f"pub_{item['id']}", type="primary"):
                     api.publish_intelligence(item["id"])
@@ -80,20 +102,17 @@ def _show_intel_tab():
         st.divider()
 
 
-# ================= 爬虫管理 =================
-
 def _show_crawler_tab():
-    st.caption("管理各平台爬虫开关、间隔和手动运行")
+    st.caption("管理各平台爬虫开关、间隔、后台运行和停止")
 
     configs = api.get_crawlers()
-
     if not configs:
         st.info(st.session_state.get("api_error") or "暂无爬虫")
         return
 
     for cfg in configs:
         name = cfg["crawler_name"]
-        c1, c2, c3, c4 = st.columns([1.5, 0.8, 0.8, 0.9])
+        c1, c2, c3, c4, c5 = st.columns([1.4, 0.9, 0.7, 0.7, 0.7])
         with c1:
             st.write(f"**{name}**")
         with c2:
@@ -104,50 +123,123 @@ def _show_crawler_tab():
                 max_value=1440,
                 key=f"interval_{name}",
             )
-            if new_int != cfg["interval_minutes"]:
-                api.update_crawler(name, {"interval_minutes": new_int})
-                st.rerun()
         with c3:
-            st.caption("🟢 运行中" if cfg["is_enabled"] else "⚫ 已关闭")
+            st.caption("启用中" if cfg["is_enabled"] else "已关闭")
         with c4:
+            if st.button("保存", key=f"save_interval_{name}"):
+                if api.update_crawler(name, {"interval_minutes": new_int}):
+                    st.success("已保存")
+                    st.rerun()
+                else:
+                    st.error(st.session_state.get("api_error") or "保存失败")
+        with c5:
             btn = "关闭" if cfg["is_enabled"] else "开启"
             if st.button(btn, key=f"toggle_{name}"):
                 api.update_crawler(name, {"is_enabled": not cfg["is_enabled"]})
                 st.rerun()
         st.divider()
 
-    # 手动运行
+    st.subheader("搜索关键词")
+    keyword_target = st.selectbox(
+        "关键词所属爬虫",
+        [c["crawler_name"] for c in configs],
+        key="keyword_target",
+    )
+    keywords = api.get_crawler_keywords(keyword_target)
+    add_col, button_col = st.columns([3, 1])
+    with add_col:
+        new_keyword = st.text_input(
+            "手动添加关键词",
+            key="new_crawler_keyword",
+            placeholder="例如 原神 / Azur Lane / 初音未来",
+        )
+    with button_col:
+        st.caption("")
+        if st.button("添加关键词", type="primary", use_container_width=True):
+            if not new_keyword.strip():
+                st.warning("请输入关键词")
+            elif api.add_crawler_keyword(keyword_target, new_keyword.strip()):
+                st.success("已添加")
+                st.rerun()
+            else:
+                st.error(st.session_state.get("api_error") or "添加失败")
+
+    if not keywords:
+        st.info("暂无搜索关键词。爬虫会等待用户订阅或管理员手动添加关键词。")
+    else:
+        for row in keywords:
+            label = "用户订阅" if row.get("source_type") == "subscription" else "管理员添加"
+            info_col, delete_col = st.columns([4, 1])
+            with info_col:
+                st.write(f"**{row.get('keyword')}** · {label}")
+            with delete_col:
+                if row.get("source_type") == "manual" and row.get("id"):
+                    if st.button("删除", key=f"delete_keyword_{row['id']}"):
+                        api.delete_crawler_keyword(row["id"])
+                        st.rerun()
+
+    st.divider()
     st.subheader("手动运行")
-    c1, c2 = st.columns([2, 2])
+    c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
     with c1:
-        run_target = st.selectbox("选择爬虫", [c["crawler_name"] for c in configs], key="run_target")
+        run_target = st.selectbox(
+            "选择爬虫",
+            [c["crawler_name"] for c in configs],
+            key="run_target",
+        )
     with c2:
         st.caption("")
-        if st.button("立刻运行", type="primary", use_container_width=True):
-            with st.spinner(f"运行 {run_target}..."):
-                result = api.run_crawler(run_target)
-                if result and result.get("saved_count", 0) > 0:
-                    st.success(f"完成！新增 {result['saved_count']} 条情报")
-                    st.json(result.get("preview", [])[:10])
-                elif result:
-                    st.warning("未获取到新情报")
-                else:
-                    st.error(st.session_state.get("api_error") or "运行失败")
+        if st.button("后台运行", type="primary", use_container_width=True):
+            result = api.run_crawler_background(run_target)
+            if result and result.get("accepted"):
+                st.success(result.get("message", "爬虫已开始后台运行"))
+                st.rerun()
+            elif result:
+                st.warning(result.get("message", "爬虫未启动"))
+            else:
+                st.error(st.session_state.get("api_error") or "运行失败")
+    with c3:
+        st.caption("")
+        if st.button("停止", use_container_width=True):
+            result = api.stop_crawler(run_target)
+            if result and result.get("accepted"):
+                st.warning(result.get("message", "已请求停止"))
+                st.rerun()
+            elif result:
+                st.info(result.get("message", "当前没有运行中的爬虫"))
+            else:
+                st.error(st.session_state.get("api_error") or "停止失败")
+    with c4:
+        st.caption("")
+        if st.button("刷新记录", use_container_width=True):
+            st.session_state.pop("api_cache", None)
+            st.rerun()
 
-    # 采集日志
     st.divider()
     st.subheader("最近采集记录")
+    if st.button("清空记录", key="clear_crawl_logs"):
+        if api.clear_crawl_logs():
+            st.success("已清空")
+            st.rerun()
+        else:
+            st.error(st.session_state.get("api_error") or "清空失败")
     logs = api.get_crawl_logs()
     if not logs:
         st.info(st.session_state.get("api_error") or "暂无记录")
-    else:
-        for log in logs[:10]:
-            icon = {"running":"🟡","success":"🟢","failed":"🔴"}.get(log.get("status"), "❓")
-            started_at = log.get("started_at", "")
-            with st.expander(
-                f"{icon} {log.get('source')} | {log.get('status')} | "
-                f"发现{log.get('items_found')} 新增{log.get('items_new')} | "
-                f"{started_at[5:16].replace('T', ' ')}"
-            ):
-                if log.get("error_message"):
-                    st.error(log["error_message"][:500])
+        return
+
+    for log in logs[:10]:
+        status = {
+            "running": "[运行中]",
+            "success": "[成功]",
+            "failed": "[失败]",
+            "stopped": "[停止]",
+        }.get(log.get("status"), "[未知]")
+        started_at = log.get("started_at", "")
+        with st.expander(
+            f"{status} {log.get('source')} | {log.get('status')} | "
+            f"发现 {log.get('items_found')} 新增 {log.get('items_new')} | "
+            f"{started_at[5:16].replace('T', ' ')}"
+        ):
+            if log.get("error_message"):
+                st.error(log["error_message"][:500])
