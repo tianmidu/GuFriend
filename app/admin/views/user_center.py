@@ -23,11 +23,26 @@ EVENT_LABELS = {
     "popup": "快闪",
     "other": "其他",
 }
+INTEL_SORT_LABELS = {
+    "created_at": "采集/创建时间",
+    "release_time": "发售时间",
+    "source": "来源",
+}
+SORT_ORDER_LABELS = {
+    "desc": "降序",
+    "asc": "升序",
+}
+POST_TYPE_LABELS = {
+    "unboxing": "开箱",
+    "showcase": "晒柜",
+    "itabag": "痛包",
+    "cos": "Cosplay",
+}
 
 
 def show():
     st.title("谷友用户中心")
-    st.caption("情报浏览、订阅、通知和帮抢")
+    st.caption("情报浏览、订阅和通知")
 
     _init_session()
     if not st.session_state.get("user_id"):
@@ -36,23 +51,22 @@ def show():
 
     is_admin_user = st.session_state.get("is_admin", False)
     _show_sidebar()
-    _show_purchase_dialog()
 
     section = st.radio(
         "栏目",
-        ["情报浏览", "我的订阅", "我的通知", "我的帮抢"],
+        ["情报浏览", "社区", "我的订阅", "我的通知"],
         horizontal=True,
         label_visibility="collapsed",
         key="user_center_section",
     )
     if section == "情报浏览":
         _show_intelligence_browser(is_admin_user)
+    elif section == "社区":
+        _show_community()
     elif section == "我的订阅":
         _show_subscriptions()
     elif section == "我的通知":
         _show_notifications()
-    elif section == "我的帮抢":
-        _show_purchases()
 
 
 def _init_session() -> None:
@@ -60,8 +74,6 @@ def _init_session() -> None:
         "token": "",
         "user_id": "",
         "username": "",
-        "help_intel_id": "",
-        "help_product": "",
         "sub_form_key": 0,
         "is_admin": False,
         "admin_perms": {},
@@ -151,8 +163,6 @@ def _show_sidebar() -> None:
             "token",
             "user_id",
             "username",
-            "help_intel_id",
-            "help_product",
             "is_admin",
             "admin_perms",
             "user_info",
@@ -161,52 +171,31 @@ def _show_sidebar() -> None:
         st.rerun()
 
 
-def _show_purchase_dialog() -> None:
-    if not st.session_state.get("help_intel_id"):
-        return
-
-    with st.form("purchase_help_form"):
-        st.subheader("帮我抢")
-        st.caption(f"商品：{st.session_state.help_product}")
-        qty = st.number_input("数量", min_value=1, max_value=99, value=1)
-        contact = st.text_input("联系方式", placeholder="QQ / 微信 / 手机号")
-        note = st.text_area("备注")
-        submit_col, cancel_col = st.columns(2)
-        with submit_col:
-            if st.form_submit_button("提交帮抢", type="primary", use_container_width=True):
-                if not contact.strip():
-                    st.warning("请填写联系方式")
-                    return
-                ok = api.submit_purchase(
-                    st.session_state.help_product,
-                    qty,
-                    contact.strip(),
-                    note,
-                    intelligence_id=st.session_state.help_intel_id,
-                )
-                if ok:
-                    st.success("帮抢请求已提交")
-                    st.session_state.help_intel_id = ""
-                    st.session_state.help_product = ""
-                    st.rerun()
-                else:
-                    st.error(st.session_state.get("api_error") or "提交失败")
-        with cancel_col:
-            if st.form_submit_button("取消", use_container_width=True):
-                st.session_state.help_intel_id = ""
-                st.session_state.help_product = ""
-                st.rerun()
-
-
 def _show_intelligence_browser(is_admin_user: bool) -> None:
     status = "published"
     if is_admin_user:
         label = st.radio("范围", ["已发布", "草稿"], horizontal=True)
         status = "draft" if label == "草稿" else "published"
 
+    sort_col, order_col = st.columns([1.2, 0.8])
+    with sort_col:
+        sort_by = st.selectbox(
+            "排序规则",
+            options=list(INTEL_SORT_LABELS.keys()),
+            format_func=lambda value: INTEL_SORT_LABELS[value],
+            key="user_intel_sort_by",
+        )
+    with order_col:
+        sort_order = st.selectbox(
+            "方向",
+            options=list(SORT_ORDER_LABELS.keys()),
+            format_func=lambda value: SORT_ORDER_LABELS[value],
+            key="user_intel_sort_order",
+        )
+
     subscriptions = api.get_subscriptions()
     only_mine = status == "published" and st.checkbox("只看我的订阅匹配", value=True)
-    items = api.get_intelligence(status)
+    items = api.get_intelligence(status, sort_by=sort_by, sort_order=sort_order)
     if only_mine:
         items = [item for item in items if _matches_subscriptions(item, subscriptions)]
 
@@ -333,32 +322,76 @@ def _show_notifications() -> None:
         _show_notification_card(notif)
 
 
-def _show_purchases() -> None:
-    purchases = api.get_purchases()
-    st.caption(f"共 {len(purchases)} 条帮抢记录")
-    if not purchases:
-        st.info("还没有帮抢记录")
+def _show_community() -> None:
+    circles = api.get_community_circles()
+    if not circles:
+        st.info("暂无可用圈子。请等待社区管理员创建圈子。")
         return
-    for purchase in purchases:
-        status = purchase.get("status")
-        status_label = {
-            "pending": "待处理",
-            "accepted": "已接单",
-            "processing": "处理中",
-            "completed": "已完成",
-            "failed": "失败",
-            "cancelled": "已取消",
-        }.get(status, status)
-        st.markdown(f"**{purchase.get('product_name', '')}**")
-        parts = [f"状态：{status_label}", f"数量：{purchase.get('quantity', '')}"]
-        if purchase.get("contact_info"):
-            parts.append(f"联系：{purchase['contact_info']}")
-        st.caption(" | ".join(parts))
-        if status == "pending" and st.button("取消", key=f"cancel_purchase_{purchase['id']}"):
-            api.cancel_purchase(purchase["id"])
-            st.success("已取消")
-            st.rerun()
-        st.divider()
+
+    circle_names = {circle["name"]: circle for circle in circles}
+    circle_name = st.selectbox("圈子", list(circle_names.keys()))
+    circle = circle_names[circle_name]
+
+    with st.expander("发布图文帖子", expanded=False):
+        with st.form("community_post_form"):
+            post_type = st.selectbox(
+                "分类",
+                options=list(POST_TYPE_LABELS.keys()),
+                format_func=lambda value: POST_TYPE_LABELS.get(value, value),
+            )
+            title = st.text_input("标题", max_chars=200)
+            content = st.text_area("正文")
+            media_text = st.text_area("图片 URL", placeholder="每行一个图片链接")
+            submitted = st.form_submit_button("发布", type="primary")
+            if submitted:
+                urls = [line.strip() for line in media_text.splitlines() if line.strip()]
+                if not title.strip():
+                    st.warning("请输入标题")
+                    return
+                if api.create_community_post(
+                    circle_id=circle["id"],
+                    post_type=post_type,
+                    title=title.strip(),
+                    content=content.strip(),
+                    media_urls=urls,
+                ):
+                    st.success("已发布")
+                    st.rerun()
+                else:
+                    st.error(st.session_state.get("api_error") or "发布失败")
+
+    post_filter_label = st.radio(
+        "分类筛选",
+        ["全部", *POST_TYPE_LABELS.values()],
+        horizontal=True,
+    )
+    reverse_labels = {label: value for value, label in POST_TYPE_LABELS.items()}
+    post_type = reverse_labels.get(post_filter_label)
+    feed = api.get_circle_feed(circle["id"], post_type=post_type, page_size=50)
+    posts = feed.get("items", [])
+
+    st.caption(f"共 {feed.get('total', len(posts))} 条帖子")
+    if not posts:
+        st.info("这个圈子还没有帖子")
+        return
+
+    for post in posts:
+        _show_community_post(post)
+
+
+def _show_community_post(post: dict) -> None:
+    st.markdown(f"**{post.get('title', '')}**")
+    post_type = post.get("post_type", "")
+    parts = [POST_TYPE_LABELS.get(post_type, post_type)]
+    if post.get("created_at"):
+        parts.append(post["created_at"][:16].replace("T", " "))
+    st.caption(" | ".join(parts))
+    if post.get("content"):
+        st.write(post["content"])
+    media_urls = post.get("media_urls") or []
+    if media_urls:
+        st.caption("图片：" + "，".join(media_urls[:3]))
+    st.divider()
 
 
 def _show_intelligence_card(item: dict, status: str, is_admin_user: bool) -> None:
@@ -383,12 +416,7 @@ def _show_intelligence_card(item: dict, status: str, is_admin_user: bool) -> Non
     if item.get("source_url"):
         st.caption(item["source_url"])
 
-    if status == "published":
-        if st.button("帮我抢", key=f"help_{item.get('id')}", type="primary"):
-            st.session_state.help_intel_id = item.get("id", "")
-            st.session_state.help_product = title
-            st.rerun()
-    elif is_admin_user and st.button("发布", key=f"publish_from_user_center_{item.get('id')}"):
+    if status == "draft" and is_admin_user and st.button("发布", key=f"publish_from_user_center_{item.get('id')}"):
         api.publish_intelligence(item["id"])
         st.rerun()
     st.divider()

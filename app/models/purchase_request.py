@@ -1,6 +1,8 @@
 """
-帮抢模型 — purchase_requests 表
-用户通过帮抢登记提交购买请求，管理员在后台处理。
+Legacy purchase request model.
+
+帮抢功能已从产品入口下线。本模型仅保留用于读取旧迁移/旧数据，避免
+历史数据库无法加载。
 """
 
 import enum
@@ -23,6 +25,8 @@ class PurchaseStatus(str, enum.Enum):
 
 
 class PurchaseRequest(Base, UUIDMixin, TimestampMixin):
+    """Legacy table kept for old data compatibility."""
+
     __tablename__ = "purchase_requests"
 
     # 发起用户

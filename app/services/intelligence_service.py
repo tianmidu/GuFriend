@@ -134,12 +134,29 @@ async def list_intelligence(
     status: str = "published",
     limit: int = 20,
     offset: int = 0,
+    sort_by: str = "created_at",
+    sort_order: str = "desc",
 ) -> List[IntelligenceItem]:
     """List intelligence items by status."""
+    sort_columns = {
+        "created_at": IntelligenceItem.created_at,
+        "release_time": IntelligenceItem.release_time,
+        "source": IntelligenceItem.source,
+    }
+    if sort_by not in sort_columns:
+        valid = ", ".join(sort_columns)
+        raise BadRequestException(f"无效的排序字段: {sort_by}，有效值: {valid}")
+    if sort_order not in {"asc", "desc"}:
+        raise BadRequestException("排序方向必须是 asc 或 desc")
+
+    sort_column = sort_columns[sort_by]
+    order_clause = sort_column.asc() if sort_order == "asc" else sort_column.desc()
+    tie_breaker = IntelligenceItem.created_at.desc()
+
     stmt = (
         select(IntelligenceItem)
         .where(IntelligenceItem.status == status)
-        .order_by(IntelligenceItem.created_at.desc())
+        .order_by(order_clause, tie_breaker)
         .offset(offset)
         .limit(limit)
     )

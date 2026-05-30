@@ -9,6 +9,7 @@ from app.models.base import Base, TimestampMixin, UUIDMixin
 from app.models.crawl_log import CrawlLog, CrawlStatus
 from app.models.crawler_config import CrawlerConfig
 from app.models.crawler_keyword import CrawlerKeyword
+from app.models.community import Circle, Post
 from app.models.intelligence import (
     IntelEventType,
     IntelSource,
@@ -57,4 +58,7 @@ __all__ = [
     "CrawlStatus",
     "CrawlerConfig",
     "CrawlerKeyword",
+    # 社区
+    "Circle",
+    "Post",
 ]

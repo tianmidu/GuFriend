@@ -26,8 +26,7 @@ st.sidebar.radio 显示导航
 |------|------|--------|
 | 🏠 用户中心 | views/user_center.py | 所有人 |
 | 📋 情报管理 | views/intelligence.py | intel 权限 |
-| 📦 帮抢管理 | views/purchase.py | purchase 权限 |
-| 📲 推送管理 | views/push_mgmt.py | push 权限 |
+| 社区管理 | views/community_mgmt.py | community 权限 |
 | 👥 管理员管理 | views/admin_mgmt.py | admin 权限 |
 | 👤 用户管理 | views/user_mgmt.py | admin 权限 |
 
@@ -38,7 +37,6 @@ st.sidebar.radio 显示导航
 | 💬 社区 | 📋 情报浏览 |
 | 🔔 我的订阅 | 🔔 我的订阅 |
 | 📬 我的通知 | 📬 我的通知 |
-| 🙏 我的帮抢 | 🙏 我的帮抢 |
 
 ## 权限导航构建
 
@@ -47,8 +45,7 @@ perms = st.session_state.get("admin_perms", {})
 
 nav = ["🏠 用户中心"]
 if perms.get("intel"):    nav.append("📋 情报管理")
-if perms.get("purchase"): nav.append("📦 帮抢管理")
-if perms.get("push"):     nav.append("📲 推送管理")
+if perms.get("community"): nav.append("社区管理")
 if perms.get("admin"):    nav.append("👥 管理员管理")
 if perms.get("admin"):    nav.append("👤 用户管理")
 ```
@@ -72,3 +69,4 @@ if perms.get("admin"):    nav.append("👤 用户管理")
 ## 补充记录
 
 （后续新增内容在此追加）
+普通用户在“用户中心 → 社区”中浏览圈子、发布图文帖子、查看公开 Feed。社区管理权限只用于后台治理。

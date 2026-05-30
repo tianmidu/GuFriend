@@ -211,8 +211,7 @@ async def create_admin_seed(db: AsyncSession) -> None:
         user_id=user.id,  # UUID 对象，不用 str()
         role=AdminRole.SUPER_ADMIN,
         can_manage_intelligence=True,
-        can_manage_purchase=True,
-        can_push=True,
+        can_manage_community=True,
     )
     db.add(admin_role)
     await db.flush()

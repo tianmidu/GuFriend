@@ -17,6 +17,15 @@ EVENT_LABELS = {
     "popup": "快闪",
     "other": "其他",
 }
+INTEL_SORT_LABELS = {
+    "created_at": "采集/创建时间",
+    "release_time": "发售时间",
+    "source": "来源",
+}
+SORT_ORDER_LABELS = {
+    "desc": "降序",
+    "asc": "升序",
+}
 
 
 def show():
@@ -37,7 +46,7 @@ def show():
 def _show_intel_tab():
     st.caption("查看和管理情报，支持筛选和状态修改")
 
-    c1, c2, c3 = st.columns([1, 1, 2])
+    c1, c2, c3, c4, c5 = st.columns([1, 1, 1.2, 0.8, 1])
     with c1:
         status_filter = st.selectbox(
             "状态筛选",
@@ -53,12 +62,26 @@ def _show_intel_tab():
             key="event_filter",
         )
     with c3:
+        sort_by = st.selectbox(
+            "排序规则",
+            options=list(INTEL_SORT_LABELS.keys()),
+            format_func=lambda value: INTEL_SORT_LABELS[value],
+            key="admin_intel_sort_by",
+        )
+    with c4:
+        sort_order = st.selectbox(
+            "方向",
+            options=list(SORT_ORDER_LABELS.keys()),
+            format_func=lambda value: SORT_ORDER_LABELS[value],
+            key="admin_intel_sort_order",
+        )
+    with c5:
         st.caption("")
         if st.button("刷新", key="refresh_intel", type="primary"):
             st.session_state.pop("api_cache", None)
             st.rerun()
 
-    items = api.get_intelligence(status_filter)
+    items = api.get_intelligence(status_filter, sort_by=sort_by, sort_order=sort_order)
     if event_filter != "全部":
         items = [item for item in items if item.get("event_type") == event_filter]
 

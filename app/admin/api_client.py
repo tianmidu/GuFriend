@@ -88,8 +88,17 @@ class APIClient:
         r = self._auth_patch("/users/me", data)
         return r is not None and r.status_code == 200
 
-    def get_intelligence(self, status: str = "published", page_size: int = 50) -> list:
-        path = f"/intelligence/?status={status}&page_size={page_size}"
+    def get_intelligence(
+        self,
+        status: str = "published",
+        page_size: int = 50,
+        sort_by: str = "created_at",
+        sort_order: str = "desc",
+    ) -> list:
+        path = (
+            f"/intelligence/?status={status}&page_size={page_size}"
+            f"&sort_by={sort_by}&sort_order={sort_order}"
+        )
         r = self._auth_get(path) if st.session_state.get("token") else self._get(path)
         return r.json().get("items", []) if r and r.status_code == 200 else []
 
@@ -134,45 +143,6 @@ class APIClient:
 
     def mark_read(self, notif_id: str) -> bool:
         r = self._auth_patch(f"/notifications/{notif_id}/read")
-        return r is not None and r.status_code == 200
-
-    def get_purchases(self) -> list:
-        r = self._auth_get("/purchase/")
-        return r.json() if r and r.status_code == 200 else []
-
-    def submit_purchase(
-        self,
-        product_name: str,
-        quantity: int,
-        contact_info: str,
-        notes: str = "",
-        intelligence_id: str | None = None,
-    ) -> bool:
-        data = {
-            "product_name": product_name,
-            "quantity": quantity,
-            "contact_info": contact_info,
-            "notes": notes or "",
-        }
-        if intelligence_id:
-            data["intelligence_id"] = intelligence_id
-        r = self._auth_post("/purchase/", data)
-        return r is not None and r.status_code == 200
-
-    def cancel_purchase(self, purchase_id: str) -> bool:
-        r = self._auth_patch(f"/purchase/{purchase_id}", {"status": "cancelled"})
-        return r is not None and r.status_code == 200
-
-    def update_purchase_status(
-        self,
-        purchase_id: str,
-        status: str,
-        admin_notes: str | None = None,
-    ) -> bool:
-        data = {"status": status}
-        if admin_notes:
-            data["admin_notes"] = admin_notes
-        r = self._auth_patch(f"/purchase/{purchase_id}", data)
         return r is not None and r.status_code == 200
 
     def get_admins(self) -> list:
@@ -240,6 +210,66 @@ class APIClient:
 
     def delete_crawler_keyword(self, keyword_id: str) -> bool:
         r = self._auth_delete(f"/crawlers/keywords/{keyword_id}")
+        return r is not None and r.status_code == 200
+
+    def get_community_circles(self) -> list:
+        r = self._get("/community/circles")
+        return r.json() if r and r.status_code == 200 else []
+
+    def create_community_post(
+        self,
+        circle_id: str,
+        post_type: str,
+        title: str,
+        content: str = "",
+        media_urls: list[str] | None = None,
+    ) -> bool:
+        data = {
+            "circle_id": circle_id,
+            "post_type": post_type,
+            "title": title,
+            "content": content or None,
+            "media_urls": media_urls or [],
+        }
+        r = self._auth_post("/community/posts", data)
+        return r is not None and r.status_code in {200, 201}
+
+    def get_circle_feed(
+        self,
+        circle_id: str,
+        post_type: str | None = None,
+        page_size: int = 50,
+    ) -> dict:
+        path = f"/community/circles/{circle_id}/posts?page=1&page_size={page_size}"
+        if post_type:
+            path += f"&post_type={post_type}"
+        r = self._get(path)
+        return r.json() if r and r.status_code == 200 else {"items": [], "total": 0}
+
+    def create_community_circle(self, name: str, icon_url: str | None = None) -> bool:
+        data = {"name": name}
+        if icon_url:
+            data["icon_url"] = icon_url
+        r = self._auth_post("/community/circles", data)
+        return r is not None and r.status_code in {200, 201}
+
+    def get_community_posts(
+        self,
+        status: str | None = None,
+        circle_id: str | None = None,
+        page_size: int = 50,
+    ) -> dict:
+        params = [f"page_size={page_size}"]
+        if status:
+            params.append(f"status={status}")
+        if circle_id:
+            params.append(f"circle_id={circle_id}")
+        path = f"/community/posts?{'&'.join(params)}"
+        r = self._auth_get(path)
+        return r.json() if r and r.status_code == 200 else {"items": [], "total": 0}
+
+    def ban_community_post(self, post_id: str) -> bool:
+        r = self._auth_patch(f"/community/posts/{post_id}/ban")
         return r is not None and r.status_code == 200
 
     def _auth_headers(self) -> dict:

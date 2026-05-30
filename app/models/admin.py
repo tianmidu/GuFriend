@@ -32,11 +32,16 @@ class Admin(Base, UUIDMixin, TimestampMixin):
     can_manage_intelligence: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="0", comment="情报管理权限"
     )
+    can_manage_community: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0", comment="社区管理权限"
+    )
+    # Legacy columns kept only for database compatibility. They are no longer
+    # exposed as product permissions.
     can_manage_purchase: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default="0", comment="帮抢管理权限"
+        Boolean, default=False, server_default="0", comment="Legacy purchase permission"
     )
     can_push: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default="0", comment="消息推送权限"
+        Boolean, default=False, server_default="0", comment="Legacy push permission"
     )
 
     @property
@@ -47,11 +52,10 @@ class Admin(Base, UUIDMixin, TimestampMixin):
     def all_permissions(self) -> dict:
         """返回所有权限的字典（key 用英文，避免编码问题）"""
         if self.is_super_admin:
-            return {"intel": True, "purchase": True, "push": True, "admin": True}
+            return {"intel": True, "community": True, "admin": True}
         return {
             "intel": self.can_manage_intelligence,
-            "purchase": self.can_manage_purchase,
-            "push": self.can_push,
+            "community": self.can_manage_community,
             "admin": False,
         }
 

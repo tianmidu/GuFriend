@@ -2,7 +2,7 @@
 
 ## 总览
 
-20 个端点，7 个路由模块。统一前缀 `/api/v1/`。JWT Bearer 认证。
+已包含系统、认证、用户、情报、订阅、通知、爬虫、管理员、社区等路由模块。统一前缀 `/api/v1/`。JWT Bearer 认证。
 
 ## 接口清单
 
@@ -27,7 +27,7 @@
 ### 情报
 | 方法 | 路径 | 认证 | 说明 |
 |------|------|------|------|
-| GET | /intelligence/ | 无 | 分页列表（?status=published） |
+| GET | /intelligence/ | 无 | 分页列表，支持 `status`、`sort_by`、`sort_order` |
 | GET | /intelligence/{id} | 无 | 详情 |
 | PATCH | /intelligence/{id} | 无 | 管理员修改 |
 
@@ -45,13 +45,15 @@
 | GET | /notifications/ | JWT | 我的通知 |
 | PATCH | /notifications/{id}/read | JWT | 标记已读 |
 
-### 帮抢
+### 社区
 | 方法 | 路径 | 认证 | 说明 |
 |------|------|------|------|
-| POST | /purchase/ | JWT | 提交 |
-| GET | /purchase/ | JWT | 我的记录 |
-| GET | /purchase/{id} | JWT | 详情 |
-| PATCH | /purchase/{id} | 无(暂) | 管理员修改状态 |
+| GET | /community/circles | 无 | 获取启用圈子列表 |
+| POST | /community/circles | 社区管理员 JWT | 创建圈子 |
+| POST | /community/posts | JWT | 登录用户发布图文帖子 |
+| GET | /community/circles/{circle_id}/posts | 无 | 分页获取圈子 Feed，可用 `post_type` 过滤 |
+| GET | /community/posts | 社区管理员 JWT | 管理员查看帖子列表，可按状态/圈子过滤 |
+| PATCH | /community/posts/{post_id}/ban | 社区管理员 JWT | 封禁帖子，公开 Feed 不再展示 |
 
 ## 认证方式
 
@@ -60,6 +62,24 @@ Header: Authorization: Bearer eyJhbGci...
 ```
 
 `get_current_user` 依赖（deps.py）自动解析 Token → 返回 User 对象。
+
+## 情报排序规则
+
+`GET /api/v1/intelligence/` 支持由前端传入排序规则：
+
+| 参数 | 可选值 | 说明 |
+|------|--------|------|
+| sort_by | created_at | 按采集/创建时间排序，默认值 |
+| sort_by | release_time | 按发售时间排序 |
+| sort_by | source | 按来源平台排序 |
+| sort_order | desc | 降序，默认值 |
+| sort_order | asc | 升序 |
+
+示例：
+
+```text
+GET /api/v1/intelligence/?status=published&sort_by=release_time&sort_order=asc
+```
 
 ## 新增接口步骤
 
@@ -72,4 +92,11 @@ Header: Authorization: Bearer eyJhbGci...
 
 ## 补充记录
 
-（后续新增内容在此追加）
+### Phase 2 社区模块
+
+社区模块 API 仅承载圈子和帖子 MVP：
+
+- `post_type` 固定为 `unboxing / showcase / itabag / cos`
+- 发帖必须携带 JWT，由 `get_current_user` 锁定 `user_id`
+- Feed 只返回 `active` 状态帖子
+- 当前阶段不提供评论、回复、点赞、收藏、私信接口

@@ -15,8 +15,7 @@ class AdminCreateRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     password: str = Field(min_length=6, max_length=128)
     can_manage_intelligence: bool = True
-    can_manage_purchase: bool = True
-    can_push: bool = False
+    can_manage_community: bool = False
 
 
 class AdminResponse(BaseModel):

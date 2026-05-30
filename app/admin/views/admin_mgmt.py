@@ -34,13 +34,11 @@ def show():
             email = st.text_input("邮箱")
             password = st.text_input("密码", type="password")
             st.caption("分配权限：")
-            col1, col2, col3 = st.columns(3)
+            col1, col2 = st.columns(2)
             with col1:
                 perm_intel = st.checkbox("情报管理", value=True)
             with col2:
-                perm_purchase = st.checkbox("帮抢管理", value=True)
-            with col3:
-                perm_push = st.checkbox("消息推送")
+                perm_community = st.checkbox("社区管理")
             submitted = st.form_submit_button("创建管理员", type="primary")
             if submitted:
                 if not (username and email and password):
@@ -52,8 +50,7 @@ def show():
                     "email": email,
                     "password": password,
                     "can_manage_intelligence": perm_intel,
-                    "can_manage_purchase": perm_purchase,
-                    "can_push": perm_push,
+                    "can_manage_community": perm_community,
                 })
                 if ok:
                     st.success(msg)
@@ -66,8 +63,7 @@ def _show_admin_card(admin: dict):
     """显示管理员卡片"""
     perm_names = {
         "intel": "情报管理",
-        "purchase": "帮抢管理",
-        "push": "消息推送",
+        "community": "社区管理",
         "admin": "管理员管理",
     }
     perms = admin.get("permissions", {})

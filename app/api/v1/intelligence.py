@@ -28,6 +28,11 @@ async def list_intelligence(
     status: str = Query(default="published", description="情报状态: draft/published/archived"),
     page: int = Query(default=1, ge=1, description="页码"),
     page_size: int = Query(default=20, ge=1, le=100, description="每页数量"),
+    sort_by: str = Query(
+        default="created_at",
+        description="排序字段: created_at/release_time/source",
+    ),
+    sort_order: str = Query(default="desc", description="排序方向: asc/desc"),
     current_user: User | None = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -45,7 +50,12 @@ async def list_intelligence(
         await ensure_admin_permission(db, current_user, "intel")
 
     items = await intelligence_service.list_intelligence(
-        db, status=status, limit=page_size, offset=(page - 1) * page_size
+        db,
+        status=status,
+        limit=page_size,
+        offset=(page - 1) * page_size,
+        sort_by=sort_by,
+        sort_order=sort_order,
     )
     total = await intelligence_service.count_intelligence(db, status=status)
 

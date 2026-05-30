@@ -24,10 +24,10 @@ from scalar_fastapi import get_scalar_api_reference
 
 from app.api.v1.auth import router as auth_router
 from app.api.v1.admin import router as admin_router
+from app.api.v1.community import router as community_router
 from app.api.v1.crawlers import router as crawlers_router
 from app.api.v1.intelligence import router as intelligence_router
 from app.api.v1.notifications import router as notifications_router
-from app.api.v1.purchase import router as purchase_router
 from app.api.v1.subscriptions import router as subscriptions_router
 from app.api.v1.system import router as system_router
 from app.api.v1.users import router as users_router
@@ -78,7 +78,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
-    description="谷圈情报订阅与帮抢平台 — API",
+    description="谷圈情报订阅与社区平台 — API",
     lifespan=lifespan,
     docs_url=None,  # 禁用 Swagger
     redoc_url=None,  # 禁用 ReDoc
@@ -123,6 +123,5 @@ app.include_router(intelligence_router, prefix="/api/v1/intelligence")
 app.include_router(crawlers_router, prefix="/api/v1/crawlers")
 app.include_router(subscriptions_router, prefix="/api/v1/subscriptions")
 app.include_router(notifications_router, prefix="/api/v1/notifications")
-app.include_router(purchase_router, prefix="/api/v1/purchase")
+app.include_router(community_router, prefix="/api/v1/community")
 # app.include_router(notifications_router, prefix="/api/v1/notifications")
-# app.include_router(purchase_router, prefix="/api/v1/purchase")

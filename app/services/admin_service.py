@@ -41,8 +41,7 @@ async def create_admin(
     email: str,
     password: str,
     can_manage_intelligence: bool = True,
-    can_manage_purchase: bool = True,
-    can_push: bool = False,
+    can_manage_community: bool = False,
 ) -> dict:
     """创建普通管理员账号。"""
     existing = await db.execute(
@@ -63,8 +62,7 @@ async def create_admin(
         user_id=user.id,
         role=AdminRole.ADMIN,
         can_manage_intelligence=can_manage_intelligence,
-        can_manage_purchase=can_manage_purchase,
-        can_push=can_push,
+        can_manage_community=can_manage_community,
     )
     db.add(admin)
     await db.flush()

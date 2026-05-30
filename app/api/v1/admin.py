@@ -35,8 +35,7 @@ async def create_admin(
         email=req.email,
         password=req.password,
         can_manage_intelligence=req.can_manage_intelligence,
-        can_manage_purchase=req.can_manage_purchase,
-        can_push=req.can_push,
+        can_manage_community=req.can_manage_community,
     )
 
 
