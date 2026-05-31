@@ -76,6 +76,12 @@ class IntelligenceItem(Base, UUIDMixin, TimestampMixin):
     status: Mapped[IntelStatus] = mapped_column(
         String(20), default=IntelStatus.DRAFT, nullable=False, index=True
     )
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, comment="首次发布时间"
+    )
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, comment="归档时间"
+    )
 
     def __repr__(self) -> str:
         return f"<Intelligence {self.source}:{self.title[:30]}>"

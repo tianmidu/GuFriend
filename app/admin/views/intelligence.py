@@ -17,6 +17,12 @@ EVENT_LABELS = {
     "popup": "快闪",
     "other": "其他",
 }
+
+
+def _short_time(value: str | None) -> str:
+    if not value:
+        return "-"
+    return value[:16].replace("T", " ")
 INTEL_SORT_LABELS = {
     "created_at": "采集/创建时间",
     "release_time": "发售时间",
@@ -32,13 +38,15 @@ def show():
     st.title("情报管理")
     section = st.radio(
         "栏目",
-        ["情报审核", "爬虫管理"],
+        ["情报审核", "手动导入", "爬虫管理"],
         horizontal=True,
         label_visibility="collapsed",
         key="intel_admin_section",
     )
     if section == "情报审核":
         _show_intel_tab()
+    elif section == "手动导入":
+        _show_manual_import_tab()
     else:
         _show_crawler_tab()
 
@@ -105,6 +113,9 @@ def _show_intel_tab():
             parts.append(EVENT_LABELS.get(item["event_type"], item["event_type"]))
         if item.get("release_time"):
             parts.append(f"发售: {item['release_time'][:10]}")
+        parts.append(f"入库: {_short_time(item.get('created_at'))}")
+        parts.append(f"发布: {_short_time(item.get('published_at'))}")
+        parts.append(f"归档: {_short_time(item.get('archived_at'))}")
         if item.get("ai_confidence") is not None:
             parts.append(f"置信度: {item['ai_confidence']:.0%}")
         st.caption(" | ".join(parts))
@@ -123,6 +134,134 @@ def _show_intel_tab():
                     api.archive_intelligence(item["id"])
                     st.rerun()
         st.divider()
+
+
+def _show_manual_import_tab():
+    st.caption("AmiAmi 被验证或系统错误挡住时，可以先手动录入为草稿，再审核发布")
+
+    with st.form("manual_intelligence_import"):
+        title = st.text_input("标题", max_chars=500)
+        source_url = st.text_input("来源链接", placeholder="https://www.amiami.com/...")
+        description = st.text_area("描述/备注")
+
+        c1, c2 = st.columns(2)
+        with c1:
+            event_type = st.selectbox(
+                "事件类型",
+                options=EVENT_TYPES,
+                format_func=lambda value: EVENT_LABELS.get(value, value),
+            )
+            ip_name = st.text_input("IP 名称", placeholder="例如 Azur Lane / 原神")
+            shop_name = st.text_input("店铺/平台", placeholder="例如 AmiAmi")
+        with c2:
+            character_name = st.text_input("角色名称")
+            product_type = st.text_input("商品类型", placeholder="例如 手办 / 吧唧 / 亚克力")
+            image_text = st.text_area("图片 URL", placeholder="每行一个图片链接")
+
+        submitted = st.form_submit_button("保存为草稿", type="primary")
+        if submitted:
+            if not title.strip():
+                st.warning("请输入标题")
+                return
+
+            images = [line.strip() for line in image_text.splitlines() if line.strip()]
+            data = {
+                "title": title.strip(),
+                "description": description.strip() or None,
+                "source_url": source_url.strip() or None,
+                "images": images or None,
+                "event_type": event_type,
+                "ip_name": ip_name.strip() or None,
+                "character_name": character_name.strip() or None,
+                "shop_name": shop_name.strip() or None,
+                "product_type": product_type.strip() or None,
+            }
+            if api.create_intelligence(data):
+                st.success("已保存为草稿，请到“情报审核”中确认后发布")
+                st.rerun()
+            else:
+                st.error(st.session_state.get("api_error") or "保存失败")
+
+    st.divider()
+    st.subheader("AmiAmi 单页导入")
+    st.caption("你手动打开一个 AmiAmi 商品页后，复制页面源码/HTML 粘贴到这里，系统会自动提取标题、链接、图片并保存为草稿。")
+    _init_amiami_html_history()
+    nav_prev, nav_next, nav_new = st.columns(3)
+    with nav_prev:
+        if st.button("上一个", use_container_width=True):
+            _move_amiami_html_history(-1)
+            st.rerun()
+    with nav_next:
+        if st.button("下一个", use_container_width=True):
+            _move_amiami_html_history(1)
+            st.rerun()
+    with nav_new:
+        if st.button("新网页", type="primary", use_container_width=True):
+            st.session_state.amiami_html_text = ""
+            st.session_state.amiami_html_ip = ""
+            st.rerun()
+
+    history = st.session_state.get("amiami_html_history", [])
+    if history:
+        st.caption(f"历史记录 {st.session_state.amiami_html_index + 1}/{len(history)}")
+
+    with st.form("amiami_html_import"):
+        ip_name = st.text_input(
+            "默认 IP 名称",
+            key="amiami_html_ip",
+            placeholder="例如 Azur Lane / Daiblos Core；不知道可以留空",
+        )
+        html_text = st.text_area(
+            "AmiAmi 商品页 HTML",
+            height=260,
+            key="amiami_html_text",
+            placeholder="把一个 AmiAmi 商品详情页的 HTML 粘贴到这里",
+        )
+        submitted = st.form_submit_button("解析并保存为草稿", type="primary")
+        if submitted:
+            if len(html_text.strip()) < 20:
+                st.warning("请粘贴完整一点的 HTML 内容")
+                return
+            _remember_amiami_html_page(html_text, ip_name)
+            result = api.import_amiami_html(
+                html_text,
+                ip_name=ip_name.strip() or None,
+            )
+            if result:
+                st.success(
+                    f"已创建 {result.get('created_count', 0)} 条草稿，"
+                    f"跳过重复 {result.get('skipped_count', 0)} 条"
+                )
+                for item in result.get("items", [])[:1]:
+                    st.write(f"- {item.get('title', '')}")
+            else:
+                st.error(st.session_state.get("api_error") or "HTML 导入失败")
+
+
+def _init_amiami_html_history() -> None:
+    st.session_state.setdefault("amiami_html_history", [])
+    st.session_state.setdefault("amiami_html_index", -1)
+    st.session_state.setdefault("amiami_html_text", "")
+    st.session_state.setdefault("amiami_html_ip", "")
+
+
+def _remember_amiami_html_page(html_text: str, ip_name: str) -> None:
+    history = st.session_state.setdefault("amiami_html_history", [])
+    entry = {"html": html_text, "ip_name": ip_name}
+    if not history or history[-1]["html"] != html_text:
+        history.append(entry)
+    st.session_state.amiami_html_index = len(history) - 1
+
+
+def _move_amiami_html_history(step: int) -> None:
+    history = st.session_state.get("amiami_html_history", [])
+    if not history:
+        return
+    index = st.session_state.get("amiami_html_index", len(history) - 1)
+    index = max(0, min(len(history) - 1, index + step))
+    st.session_state.amiami_html_index = index
+    st.session_state.amiami_html_text = history[index].get("html", "")
+    st.session_state.amiami_html_ip = history[index].get("ip_name", "")
 
 
 def _show_crawler_tab():

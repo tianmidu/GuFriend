@@ -326,25 +326,15 @@ class AmiamiCrawler(BaseCrawler):
         context: str,
         should_stop=None,
     ) -> None:
-        """Navigate and retry when AmiAmi returns temporary system pages."""
-        last_error = ""
-        retries = max(1, settings.AMIAMI_PAGE_RETRY)
-        for attempt in range(1, retries + 1):
-            await page.goto(url, timeout=30000, wait_until="domcontentloaded")
-            try:
-                await self._wait_for_page_ready(page, expected_selector, context, should_stop)
-                return
-            except RuntimeError as e:
-                last_error = str(e)
-                state = await self._page_state(page)
-                if not self._is_site_error_state(state) or attempt == retries:
-                    raise
-                logger.warning(
-                    f"[AmiAmi] {context} site error, retry {attempt}/{retries}: {last_error}"
-                )
-                await page.wait_for_timeout(3000 * attempt)
-
-        raise RuntimeError(last_error or f"AmiAmi {context} failed")
+        """Navigate once and stop early when AmiAmi returns guard/error pages."""
+        await page.goto(url, timeout=30000, wait_until="domcontentloaded")
+        try:
+            await self._wait_for_page_ready(page, expected_selector, context, should_stop)
+        except RuntimeError as e:
+            state = await self._page_state(page)
+            if self._is_site_error_state(state):
+                logger.warning(f"[AmiAmi] {context} site error, stop retry: {e}")
+            raise
 
     async def _wait_for_page_ready(self, page, expected_selector: str, context: str, should_stop=None) -> None:
         """Wait until verification is solved and expected content appears."""

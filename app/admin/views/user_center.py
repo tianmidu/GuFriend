@@ -23,6 +23,12 @@ EVENT_LABELS = {
     "popup": "快闪",
     "other": "其他",
 }
+
+
+def _short_time(value: str | None) -> str:
+    if not value:
+        return "-"
+    return value[:16].replace("T", " ")
 INTEL_SORT_LABELS = {
     "created_at": "采集/创建时间",
     "release_time": "发售时间",
@@ -410,6 +416,9 @@ def _show_intelligence_card(item: dict, status: str, is_admin_user: bool) -> Non
         parts.append(EVENT_LABELS.get(item["event_type"], item["event_type"]))
     if item.get("release_time"):
         parts.append(f"发售：{item['release_time'][:10]}")
+    parts.append(f"入库：{_short_time(item.get('created_at'))}")
+    parts.append(f"发布：{_short_time(item.get('published_at'))}")
+    parts.append(f"归档：{_short_time(item.get('archived_at'))}")
     st.caption(" | ".join(parts))
     if item.get("description"):
         st.write(item["description"][:300])

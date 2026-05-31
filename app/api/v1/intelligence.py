@@ -14,6 +14,9 @@ from app.api.deps import (
 from app.models.intelligence import IntelStatus
 from app.models.user import User
 from app.schemas.intelligence import (
+    AmiAmiHtmlImportRequest,
+    AmiAmiHtmlImportResponse,
+    IntelligenceCreateRequest,
     IntelligenceListResponse,
     IntelligenceResponse,
     IntelligenceUpdateRequest,
@@ -21,6 +24,32 @@ from app.schemas.intelligence import (
 from app.services import intelligence_service
 
 router = APIRouter(tags=["情报"])
+
+
+@router.post("/", response_model=IntelligenceResponse, summary="手动导入情报")
+async def create_intelligence(
+    req: IntelligenceCreateRequest,
+    _admin=Depends(require_admin_permission("intel")),
+    db: AsyncSession = Depends(get_db),
+):
+    """管理员手动录入情报，保存为草稿。"""
+    item = await intelligence_service.create_manual_intelligence(db, req)
+    return IntelligenceResponse.model_validate(item)
+
+
+@router.post("/import/amiami-html", response_model=AmiAmiHtmlImportResponse, summary="从 AmiAmi HTML 批量导入")
+async def import_amiami_html(
+    req: AmiAmiHtmlImportRequest,
+    _admin=Depends(require_admin_permission("intel")),
+    db: AsyncSession = Depends(get_db),
+):
+    """管理员粘贴已手动打开的 AmiAmi 页面 HTML，批量保存为草稿情报。"""
+    items, skipped_count = await intelligence_service.import_amiami_html_as_drafts(db, req)
+    return AmiAmiHtmlImportResponse(
+        created_count=len(items),
+        skipped_count=skipped_count,
+        items=[IntelligenceResponse.model_validate(item) for item in items],
+    )
 
 
 @router.get("/", response_model=IntelligenceListResponse, summary="情报列表")

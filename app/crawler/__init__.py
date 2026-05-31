@@ -30,4 +30,9 @@ __all__ = [
 ]
 
 
+"""Crawler package initialization."""
+
+# Install Playwright guard once for crawler modules. It turns anti-bot and
+# temporary site error pages into readable crawler errors instead of timeouts.
+from app.crawler import site_guard as _site_guard  # noqa: F401
 

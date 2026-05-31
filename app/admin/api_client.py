@@ -110,6 +110,17 @@ class APIClient:
         r = self._auth_patch(f"/intelligence/{item_id}", {"status": "archived"})
         return r is not None and r.status_code == 200
 
+    def create_intelligence(self, data: dict) -> bool:
+        r = self._auth_post("/intelligence/", data)
+        return r is not None and r.status_code in {200, 201}
+
+    def import_amiami_html(self, html: str, ip_name: str | None = None) -> dict | None:
+        data = {"html": html}
+        if ip_name:
+            data["ip_name"] = ip_name
+        r = self._auth_post("/intelligence/import/amiami-html", data, timeout=30)
+        return r.json() if r and r.status_code == 200 else None
+
     def get_subscriptions(self) -> list:
         r = self._auth_get("/subscriptions/")
         return r.json() if r and r.status_code == 200 else []
